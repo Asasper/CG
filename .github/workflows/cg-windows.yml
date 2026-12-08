@@ -57,15 +57,20 @@ jobs:
       - name: Clean up preinstalled software.
         shell: pwsh
         run: |
-          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "C:\Program Files\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL", "C:\ghcup", "C:\Program Files\LLVM", "C:\vcpkg", "C:\selenium", "C:\Program Files\R" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "C:\Program Files\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL", "C:\ghcup", "C:\Program Files\LLVM", "C:\vcpkg", "C:\selenium", "C:\Program Files\R", "C:\hostedtoolcache\windows\CodeQL", "C:\hostedtoolcache\windows\go", "C:\hostedtoolcache\windows\Ruby", "C:\hostedtoolcache\windows\PyPy", "C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk", "C:\Program Files\Microsoft SQL Server", "C:\Program Files (x86)\Android" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[int]($_.Free/1GB)}}
           exit 0
 
       - name: Prepare directories.
+        shell: pwsh
         run: |
-          mkdir %userprofile%\TBuild\Libraries
-          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
-          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
-          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+          $drive = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -in 'C','D' } | Sort-Object Free -Descending | Select-Object -First 1
+          $root = "$($drive.Name):\TBuild"
+          Write-Output "Building on drive $($drive.Name): with $([int]($drive.Free/1GB)) GB free"
+          New-Item -ItemType Directory -Force -Path "$root\Libraries" | Out-Null
+          New-Item -ItemType SymbolicLink -Path "$env:GITHUB_WORKSPACE\TBuild" -Target $root | Out-Null
+          "TBUILD=$env:GITHUB_WORKSPACE\TBuild" >> $env:GITHUB_ENV
+          "LibrariesPath=$env:GITHUB_WORKSPACE\TBuild\Libraries\win64" >> $env:GITHUB_ENV
 
       - name: Clone.
         uses: actions/checkout@v7
@@ -109,14 +114,16 @@ jobs:
           nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
 
       - name: ThirdParty cache.
-        uses: actions/cache@v6
+        id: third-party-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.TBUILD }}\ThirdParty
           key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
           restore-keys: ${{ runner.OS }}-${{ runner.arch }}-third-party-
 
       - name: Libraries cache.
-        uses: actions/cache@v6
+        id: libs-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.LibrariesPath }}
           key: ${{ runner.OS }}-x64-${{ env.CG_CONFIG }}-libs-${{ env.CACHE_KEY }}
@@ -126,6 +133,24 @@ jobs:
         run: |
           set CARGO_INCREMENTAL=0
           %TBUILD%\tdesktop\Telegram\build\prepare\win.bat %PREPARE_ARGS%
+
+      - name: Save ThirdParty cache.
+        if: steps.third-party-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
+
+      - name: Save libraries cache.
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: ${{ runner.OS }}-x64-${{ env.CG_CONFIG }}-libs-${{ env.CACHE_KEY }}
+
+      - name: Disk space before build.
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[int]($_.Free/1GB)}}
 
       - name: CG build.
         run: |
@@ -139,6 +164,11 @@ jobs:
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
           cmake --build ..\out --config %CG_CONFIG% --parallel
+
+      - name: Disk space after build.
+        if: always()
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[int]($_.Free/1GB)}}
 
       - name: Package.
         shell: bash
