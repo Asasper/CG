@@ -10,6 +10,10 @@ on:
           - Debug
           - Release
         default: Debug
+      test_api:
+        description: "Use Telegram's limited test API credentials (for build checks only, not for users)"
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -38,10 +42,16 @@ jobs:
         env:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
+          TEST_API: ${{ inputs.test_api || false }}
         run: |
-          if [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
+          if [ "$TEST_API" = "true" ]; then
+            echo "API_ARGS=-D TDESKTOP_API_TEST=ON" >> $GITHUB_ENV
+            echo "PACKAGE_SUFFIX=-test-api" >> $GITHUB_ENV
+          elif [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
             echo "::error::Add API_ID and API_HASH in Settings > Secrets and variables > Actions."
             exit 1
+          else
+            echo "API_ARGS=-D TDESKTOP_API_ID=$API_ID -D TDESKTOP_API_HASH=$API_HASH" >> $GITHUB_ENV
           fi
 
       - name: Clean up preinstalled software.
@@ -118,15 +128,11 @@ jobs:
           %TBUILD%\tdesktop\Telegram\build\prepare\win.bat %PREPARE_ARGS%
 
       - name: CG build.
-        env:
-          API_ID: ${{ secrets.API_ID }}
-          API_HASH: ${{ secrets.API_HASH }}
         run: |
           cd %TBUILD%\tdesktop\Telegram
 
           call configure.bat x64 ^
-          -D TDESKTOP_API_ID=%API_ID% ^
-          -D TDESKTOP_API_HASH=%API_HASH% ^
+          %API_ARGS% ^
           -D CMAKE_CONFIGURATION_TYPES=%CONFIG% ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
@@ -143,8 +149,8 @@ jobs:
           cp "$TBUILD/tdesktop/out/$CONFIG/Telegram.exe" "$GITHUB_WORKSPACE/package/CG/CG.exe"
           cp "$TBUILD/tdesktop/LICENSE" "$GITHUB_WORKSPACE/package/CG/"
           cd "$GITHUB_WORKSPACE/package"
-          7z a "CG-$VERSION-win64.zip" CG
-          echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$VERSION-win64.zip" >> $GITHUB_ENV
+          7z a "CG-$VERSION-win64$PACKAGE_SUFFIX.zip" CG
+          echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$VERSION-win64$PACKAGE_SUFFIX.zip" >> $GITHUB_ENV
 
       - name: Upload artifact.
         uses: actions/upload-artifact@v7
@@ -154,7 +160,7 @@ jobs:
           retention-days: 7
 
       - name: Publish release.
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && env.PACKAGE_SUFFIX == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
