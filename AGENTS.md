@@ -1,5 +1,15 @@
 # Agent Guide for Telegram Desktop
 
+## CG fork
+
+This checkout is **CG**, an unofficial Telegram client for traders, forked from Telegram Desktop (repository `Asasper/CG`). Rules for this fork take precedence over the upstream rules below:
+
+- There is no `../ai-tdesktop` task queue here: ignore the "AI Tasks" section and the queue skills, and do requested work directly.
+- Everything in the repository (code, docs, commit messages) is written in English.
+- CG plans and decisions live in `docs/cg/`; read `docs/cg/roadmap.md` before adding a feature.
+- CG builds run on GitHub Actions (`.github/workflows/cg-windows.yml`); upstream workflows were removed.
+- Keep CG changes small and close to upstream code, so upstream updates merge with few conflicts.
+
 Repository-wide instructions for coding agents. Codex reads only the first
 32 KiB of this file, so keep it under 30 KiB: state each rule once, and put a
 situational procedure in `.agents/shared/` behind a pointer that names its

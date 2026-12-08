@@ -1,45 +1,45 @@
-# [Telegram Desktop][telegram_desktop] – Official Messenger
+# CG – Unofficial Telegram client for traders
 
-This is the complete source code and the build instructions for the official [Telegram][telegram] messenger desktop client, based on the [Telegram API][telegram_api] and the [MTProto][telegram_proto] secure protocol.
+<img src="Telegram/Resources/art/icon256.png" width="96" alt="CG icon">
 
-[![Version](https://badge.fury.io/gh/telegramdesktop%2Ftdesktop.svg)](https://github.com/telegramdesktop/tdesktop/releases)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Windows./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/MacOS./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Linux./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Built with Depot](https://img.shields.io/badge/Built%20with-Depot.dev-46A75A)](https://depot.dev)
+CG is an **unofficial** desktop client for Telegram, built from the open source code of [Telegram Desktop](https://github.com/telegramdesktop/tdesktop). You sign in with your normal Telegram account. On top of the regular messenger, CG adds tools for people who trade Telegram collectible gifts and usernames.
 
-[![Preview of Telegram Desktop][preview_image]][preview_image_url]
+> CG is an independent project. It is not affiliated with, endorsed by or supported by Telegram. It uses the [Telegram API](https://core.telegram.org/api) with its own `api_id`.
 
-The source code is published under GPLv3 with OpenSSL exception, the license is available [here][license].
+## Status
 
-## Supported systems
+Early development. The first builds are a rebranded Telegram Desktop with auto-update and crash reports turned off. Trading features come next, see the [roadmap](docs/cg/roadmap.md).
 
-The latest version is available for
+## Planned features
 
-* [Windows 7 and above (64 bit)](https://telegram.org/dl/desktop/win64) ([portable](https://telegram.org/dl/desktop/win64_portable))
-* [Windows 7 and above (32 bit)](https://telegram.org/dl/desktop/win) ([portable](https://telegram.org/dl/desktop/win_portable))
-* [macOS 10.13 and above](https://telegram.org/dl/desktop/mac)
-* [Linux static build for 64 bit](https://telegram.org/dl/desktop/linux)
-* [Snap](https://snapcraft.io/telegram-desktop)
-* [Flatpak](https://flathub.org/apps/details/org.telegram.desktop)
+* **Gift prices in chat** – open a collectible gift and see its floor price, average price, last sale and Fragment listings.
+* **Portfolio** – the current value of your gifts and usernames.
+* **Usernames** – estimated value of a username and a watchlist of Fragment auctions.
+* **Marketplace overview** – prices from Portals, Tonnel, MRKT and Getgems side by side, with fees taken into account.
+* **Crypto tools** (later) – live tickers in messages, signal cards and alerts.
 
-## Old system versions
+## Download
 
-Version **4.9.9** was the last that supports older systems
+Builds are published on the [Releases](../../releases) page. CG is a portable app: unpack the archive into its own folder and run `CG.exe`. Your session is stored next to `CG.exe`, separately from the official Telegram app.
 
-* [macOS 10.12](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
-* [Linux with glibc < 2.28 static build](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
+Supported systems: Windows 10 and above (64 bit). macOS and Linux are planned.
 
-Version **2.4.4** was the last that supports older systems
+## Building
 
-* [OS X 10.10 and 10.11](https://updates.tdesktop.com/tosx/tsetup-osx.2.4.4.dmg)
-* [Linux static build for 32 bit](https://updates.tdesktop.com/tlinux32/tsetup32.2.4.4.tar.xz)
+CG is built on GitHub Actions (`.github/workflows/cg-windows.yml`):
 
-Version **1.8.15** was the last that supports older systems
+1. Get your own `api_id` and `api_hash` at [my.telegram.org](https://my.telegram.org) (*API development tools*).
+2. In the repository, open *Settings → Secrets and variables → Actions* and add two secrets: `API_ID` and `API_HASH`. Never commit them to the code.
+3. Open *Actions → CG Windows build → Run workflow* and pick `Debug` or `Release`. The zipped build appears as an artifact of the run.
+4. Pushing a tag like `v0.1.0` builds it and publishes a release.
 
-* [Windows XP and Vista](https://updates.tdesktop.com/tsetup/tsetup.1.8.15.exe) ([portable](https://updates.tdesktop.com/tsetup/tportable.1.8.15.zip))
-* [OS X 10.8 and 10.9](https://updates.tdesktop.com/tmac/tsetup.1.8.15.dmg)
-* [OS X 10.6 and 10.7](https://updates.tdesktop.com/tmac32/tsetup32.1.8.15.dmg)
+The first run builds all third-party libraries and can take several hours; later runs reuse the cache. To build locally, follow the upstream [Windows build guide][win] and add `-D TDESKTOP_API_ID=... -D TDESKTOP_API_HASH=... -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON` to `configure.bat`.
+
+## License
+
+CG is free software under the GNU GPL v3 with the OpenSSL exception, the same license as Telegram Desktop. See [LICENSE](LICENSE) and [LEGAL](LEGAL). The source code of every published build is available in this repository.
+
+Credits: [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) by Telegram and its contributors, on which CG is based.
 
 ## Third-party
 
