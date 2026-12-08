@@ -1,0 +1,161 @@
+name: CG Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Build configuration"
+        type: choice
+        options:
+          - Debug
+          - Release
+        default: Debug
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+
+  windows:
+    name: Windows x64 (${{ inputs.config || 'Debug' }})
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    env:
+      CONFIG: ${{ inputs.config || 'Debug' }}
+      PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Check API credentials.
+        shell: bash
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          if [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
+            echo "::error::Add API_ID and API_HASH in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Clean up preinstalled software.
+        shell: pwsh
+        run: |
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "C:\Program Files\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL", "C:\ghcup", "C:\Program Files\LLVM", "C:\vcpkg", "C:\selenium", "C:\Program Files\R" -Recurse -Force -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Prepare directories.
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Clone.
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: ${{ env.TBUILD }}\tdesktop
+
+      - name: First set up.
+        shell: bash
+        run: |
+          DOCPATH=$TBUILD/tdesktop/docs/building-win.md
+          SDK="$(grep "SDK version" $DOCPATH | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+
+          echo "$(sha256sum $TBUILD/tdesktop/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "$CONFIG" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+          if [ "$CONFIG" = "Release" ]; then
+            echo "PREPARE_ARGS=silent" >> $GITHUB_ENV
+          else
+            echo "PREPARE_ARGS=skip-release silent" >> $GITHUB_ENV
+          fi
+
+          git config --global user.email "ci@example.com"
+          git config --global user.name "CG CI"
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt.
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: NuGet sources.
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: ThirdParty cache.
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-${{ runner.arch }}-third-party-
+
+      - name: Libraries cache.
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: ${{ runner.OS }}-x64-${{ env.CONFIG }}-libs-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-x64-${{ env.CONFIG }}-libs-
+
+      - name: Libraries.
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\tdesktop\Telegram\build\prepare\win.bat %PREPARE_ARGS%
+
+      - name: CG build.
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          cd %TBUILD%\tdesktop\Telegram
+
+          call configure.bat x64 ^
+          -D TDESKTOP_API_ID=%API_ID% ^
+          -D TDESKTOP_API_HASH=%API_HASH% ^
+          -D CMAKE_CONFIGURATION_TYPES=%CONFIG% ^
+          -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+          -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+          -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+
+          cmake --build ..\out --config %CONFIG% --parallel
+
+      - name: Package.
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || VERSION="$CONFIG-${GITHUB_SHA::7}"
+          mkdir -p "$GITHUB_WORKSPACE/package/CG"
+          cp "$TBUILD/tdesktop/out/$CONFIG/Telegram.exe" "$GITHUB_WORKSPACE/package/CG/CG.exe"
+          cp "$TBUILD/tdesktop/LICENSE" "$GITHUB_WORKSPACE/package/CG/"
+          cd "$GITHUB_WORKSPACE/package"
+          7z a "CG-$VERSION-win64.zip" CG
+          echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$VERSION-win64.zip" >> $GITHUB_ENV
+
+      - name: Upload artifact.
+        uses: actions/upload-artifact@v7
+        with:
+          name: CG-win64-${{ env.CONFIG }}
+          path: ${{ env.PACKAGE }}
+          retention-days: 7
+
+      - name: Publish release.
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$PACKAGE" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client. Windows x64 portable build."
