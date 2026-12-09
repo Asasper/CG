@@ -163,7 +163,8 @@ jobs:
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
-          cmake --build ..\out --config %CG_CONFIG% --parallel
+          set _CL_=/MP3
+          cmake --build ..\out --config %CG_CONFIG% --parallel 1
 
       - name: Disk space after build.
         if: always()
