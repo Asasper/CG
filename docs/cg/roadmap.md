@@ -2,6 +2,8 @@
 
 CG is an unofficial Telegram client for traders of Telegram collectible gifts and usernames, built on Telegram Desktop. This file tracks what is planned and in what order.
 
+Developer docs: [architecture](architecture.md), [coding guidelines](coding-guidelines.md), [development tasks](tasks.md), [upstream patches](upstream-patches.md), [v1 screens](ui-v1.md).
+
 ## Decisions
 
 | Topic | Decision |

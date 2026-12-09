@@ -1,5 +1,7 @@
 # CG v1 screens
 
+> **Superseded (2026-12-09).** CG now shows its tools in a separate companion window docked to the main window, not in a panel inside the chat window. See [architecture.md](architecture.md) and the design canvas "CG — magnetic window: gift passport". This file is kept for history.
+
 Design mockups: https://claude.ai/artifact/EbjYRnGKaXzW2Z3SQ5RsWA (private to the project owner). All numbers in the mockups are sample data.
 
 Look: dark theme, accent green `#10B981` (text accent `#34D399`), font Inter, the CG icon from `tools/cg/make_icon.py`.
