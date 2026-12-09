@@ -207,7 +207,7 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DAppDir=$env:APP_DIR" "/DAppVersion=$env:APP_VERSION" "/DOutputName=$env:SETUP_NAME" "/O$env:GITHUB_WORKSPACE\package" "Telegram\build\cg_setup.iss"
+          & $iscc "/DAppDir=$env:APP_DIR" "/DAppVersion=$env:APP_VERSION" "/DOutputName=$env:SETUP_NAME" "/O$env:GITHUB_WORKSPACE\package" "$env:TBUILD\tdesktop\Telegram\build\cg_setup.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $setup = "$env:GITHUB_WORKSPACE\package\$env:SETUP_NAME.exe"
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
