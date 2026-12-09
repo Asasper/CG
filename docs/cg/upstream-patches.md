@@ -17,15 +17,21 @@ Every CG change to a file that comes from Telegram Desktop is listed here, so a 
 | `.github/workflows/` | upstream workflows removed, `cg-windows.yml` added | own CI |
 | `AGENTS.md`, `README.md` | "CG fork" section, CG readme | fork rules |
 
+## Distribution (done)
+
+| File | Change | Why |
+|---|---|---|
+| `Telegram/CMakeLists.txt` | `include(cmake/cg_sources.cmake) # CG` after the main source list | CG sources and `CG_VERSION` |
+| `Telegram/SourceFiles/core/application.cpp` | `#include "cg/cg_hooks.h"`; `Cg::PassAccessGate()` in `Application::run()` before windows; `Cg::Start()` after `finishFirstShow()`; `Cg::Finish()` first in `~Application()` | access gate and update checker |
+| `Telegram/Resources/langs/lang.strings` | `lng_cg_*` keys before `// Keys finished` | CG UI strings |
+
 ## Feature hooks (planned)
 
 Planned in [architecture.md](architecture.md), section 7. Move a row to a "done" table when it is merged.
 
 | File | Change | Task |
 |---|---|---|
-| `Telegram/CMakeLists.txt` | `include(cmake/cg_sources.cmake) # CG`, `include(cmake/cg_tests.cmake) # CG` | M1.1 |
+| `Telegram/CMakeLists.txt` | `include(cmake/cg_tests.cmake) # CG` | M1.1 |
 | `Telegram/cmake/td_ui.cmake` | `cg/cg.style` in `style_files` | M1.1 |
-| `Telegram/SourceFiles/core/application.cpp` | `Cg::Start()` in `Application::run()`, `Cg::Finish()` in `~Application()` | M1.2 |
-| `Telegram/Resources/langs/lang.strings` | `// CG strings` block | M1.7 |
 | `Telegram/SourceFiles/window/window_main_menu.cpp` | "CG companion" item | M1.6 |
 | `Telegram/SourceFiles/settings/settings_credits_graphics.cpp` | `Cg::UniqueGiftShown()` in `GenericCreditsEntryBox` | M3.7 |

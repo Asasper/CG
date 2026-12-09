@@ -10,6 +10,7 @@ Status: `[x]` done, `[ ]` open. Take tasks in order inside a milestone; mileston
 - [x] **M0.2 Rename.** App name CG, own `AppId` and AppUserModelID, About box, main menu, notifications (see [upstream-patches.md](upstream-patches.md)).
 - [x] **M0.3 Icon.** CG icon set from `tools/cg/make_icon.py`.
 - [x] **M0.4 Docs.** README, roadmap, v1 screens, this plan, architecture, guidelines.
+- [x] **M0.6 Installer, updates and access gate.** `Telegram/build/cg_setup.iss` (per-user installer), CI publishes `CG-X.Y.Z-win64-setup.exe` + `.sha256` on tag `vX.Y.Z`; `cg/updates/` installs newer releases; `cg/access/` asks for the private-testing code. `cg/cg_hooks.*` and `cg_sources.cmake` exist, so M1.1 only adds the style and test wiring.
 - [ ] **M0.5 Rest of the rebranding.** `lang.strings` texts that say "Telegram Desktop", intro screen logo, installer. Not needed for M1–M5.
 
 ## M1. Companion window skeleton and docking

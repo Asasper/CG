@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
 
+#include "cg/cg_hooks.h" // CG
+
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
 #include "data/data_forum.h"
@@ -266,6 +268,8 @@ void Application::closeAdditionalWindows() {
 }
 
 Application::~Application() {
+	Cg::Finish(); // CG
+
 	if (_savedWindows) {
 		_savedWindows->writeNow();
 	}
@@ -387,6 +391,11 @@ void Application::run() {
 		}
 	}, _lifetime);
 
+	if (!Cg::PassAccessGate()) { // CG
+		Quit();
+		return;
+	}
+
 	DEBUG_LOG(("Application Info: inited..."));
 	LOG(("Qt version: %1 (compiled with %2)").arg(
 		QString::fromLatin1(qVersion()),
@@ -459,6 +468,7 @@ void Application::run() {
 
 	DEBUG_LOG(("Application Info: showing."));
 	_lastActivePrimaryWindow->finishFirstShow();
+	Cg::Start(); // CG
 
 	if (!_lastActivePrimaryWindow->locked() && cStartToSettings()) {
 		_lastActivePrimaryWindow->showSettings();

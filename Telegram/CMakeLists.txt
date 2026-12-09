@@ -2952,6 +2952,8 @@ PRIVATE
     tray.h
 )
 
+include(cmake/cg_sources.cmake) # CG
+
 if (APPLE)
     nice_target_sources(Telegram ${src_loc}
     PRIVATE

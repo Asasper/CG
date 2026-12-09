@@ -30,6 +30,8 @@ jobs:
 
     env:
       CG_CONFIG: ${{ inputs.config || 'Debug' }}
+      # Release tags vX.Y.Z set the app version; other builds are 0.0.0 (no update checks).
+      CG_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -165,6 +167,7 @@ jobs:
 
           call configure.bat x64 ^
           %API_ARGS% ^
+          -D CG_VERSION=%CG_VERSION% ^
           -D CMAKE_CONFIGURATION_TYPES=%CG_CONFIG% ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
@@ -181,20 +184,44 @@ jobs:
       - name: Package.
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME}"
-          [ "$GITHUB_REF_TYPE" = "tag" ] || VERSION="$CG_CONFIG-${GITHUB_SHA::7}"
-          mkdir -p "$GITHUB_WORKSPACE/package/CG"
-          cp "$TBUILD/tdesktop/out/$CG_CONFIG/Telegram.exe" "$GITHUB_WORKSPACE/package/CG/CG.exe"
-          cp "$TBUILD/tdesktop/LICENSE" "$GITHUB_WORKSPACE/package/CG/"
+          VERSION="${CG_VERSION#v}"
+          LABEL="$VERSION"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || LABEL="$CG_CONFIG-${GITHUB_SHA::7}"
+          OUT="$TBUILD/tdesktop/out/$CG_CONFIG"
+          APP="$GITHUB_WORKSPACE/package/CG"
+          mkdir -p "$APP"
+          cp "$OUT/Telegram.exe" "$APP/CG.exe"
+          [ -d "$OUT/modules" ] && cp -r "$OUT/modules" "$APP/"
+          cp "$TBUILD/tdesktop/LICENSE" "$APP/"
           cd "$GITHUB_WORKSPACE/package"
-          7z a "CG-$VERSION-win64$PACKAGE_SUFFIX.zip" CG
-          echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$VERSION-win64$PACKAGE_SUFFIX.zip" >> $GITHUB_ENV
+          7z a "CG-$LABEL-win64$PACKAGE_SUFFIX.zip" CG
+          echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$LABEL-win64$PACKAGE_SUFFIX.zip" >> $GITHUB_ENV
+          echo "APP_DIR=$(cygpath -w "$APP")" >> $GITHUB_ENV
+          echo "SETUP_NAME=CG-$LABEL-win64$PACKAGE_SUFFIX-setup" >> $GITHUB_ENV
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Installer.
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppDir=$env:APP_DIR" "/DAppVersion=$env:APP_VERSION" "/DOutputName=$env:SETUP_NAME" "/O$env:GITHUB_WORKSPACE\package" "Telegram\build\cg_setup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = "$env:GITHUB_WORKSPACE\package\$env:SETUP_NAME.exe"
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "$hash  $env:SETUP_NAME.exe" | Out-File -Encoding ascii -NoNewline "$setup.sha256"
+          "SETUP=$setup" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Upload artifact.
         uses: actions/upload-artifact@v7
         with:
           name: CG-win64-${{ env.CG_CONFIG }}
-          path: ${{ env.PACKAGE }}
+          path: |
+            ${{ env.PACKAGE }}
+            ${{ env.SETUP }}
+            ${{ env.SETUP }}.sha256
           retention-days: 7
 
       - name: Publish release.
@@ -202,4 +229,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$PACKAGE" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client. Windows x64 portable build."
+        run: gh release create "$GITHUB_REF_NAME" "$(cygpath -u "$SETUP")" "$(cygpath -u "$SETUP").sha256" "$PACKAGE" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client for Windows x64. Install with the -setup.exe file; installed copies update themselves. Private testing: an access code is required."

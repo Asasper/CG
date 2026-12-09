@@ -9713,4 +9713,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_all_styles" = "All Styles";
 "lng_dictation_original" = "Restore Original";
 
+"lng_cg_access_prompt" = "CG is in private testing.\nEnter your access code:";
+"lng_cg_access_wrong" = "Wrong access code.";
+"lng_cg_update_available" = "CG {version} is available (you have {current}).\n\nDownload and install it now? CG will restart.";
+"lng_cg_update_install" = "Install";
+"lng_cg_update_later" = "Later";
+"lng_cg_update_corrupted" = "The CG update failed the integrity check and was not installed.";
+
 // Keys finished
