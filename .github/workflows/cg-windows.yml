@@ -1,61 +1,28 @@
 name: CG Windows build
 
 on:
-  workflow_dispatch:
-    inputs:
-      config:
-        description: "Build configuration"
-        type: choice
-        options:
-          - Debug
-          - Release
-        default: Debug
-      test_api:
-        description: "Use Telegram's limited test API credentials (for build checks only, not for users)"
-        type: boolean
-        default: false
   push:
-    tags:
-      - 'v*'
+    branches: ['cg/mvp']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-
   windows:
-    name: Windows x64 (${{ github.event_name == 'push' && 'Release' || inputs.config || 'Debug' }})
+    if: github.event.before == '2e0270eb1b54f4b1f440601ad780611f9f119776'
+    name: Windows x64 (Debug)
     runs-on: windows-latest
     timeout-minutes: 360
-
     env:
-      CG_CONFIG: ${{ github.event_name == 'push' && 'Release' || inputs.config || 'Debug' }}
-      # Release tags vX.Y.Z set the app version; other builds are 0.0.0 (no update checks).
-      CG_VERSION: ${{ !inputs.test_api && github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
+      CG_CONFIG: Debug
+      CG_VERSION: "0.0.0"
+      API_ARGS: "-D TDESKTOP_API_TEST=ON"
+      PACKAGE_SUFFIX: "-test-api"
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
-
     defaults:
       run:
         shell: cmd
-
     steps:
-      - name: Check API credentials.
-        shell: bash
-        env:
-          API_ID: ${{ secrets.API_ID }}
-          API_HASH: ${{ secrets.API_HASH }}
-          TEST_API: ${{ inputs.test_api || false }}
-        run: |
-          if [ "$TEST_API" = "true" ]; then
-            echo "API_ARGS=-D TDESKTOP_API_TEST=ON" >> $GITHUB_ENV
-            echo "PACKAGE_SUFFIX=-test-api" >> $GITHUB_ENV
-          elif [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
-            echo "::error::Add API_ID and API_HASH in Settings > Secrets and variables > Actions."
-            exit 1
-          else
-            echo "API_ARGS=-D TDESKTOP_API_ID=$API_ID -D TDESKTOP_API_HASH=$API_HASH" >> $GITHUB_ENV
-          fi
-
       - name: Clean up preinstalled software.
         shell: pwsh
         run: |
@@ -206,7 +173,6 @@ jobs:
           echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: Check startup with an empty profile.
-        if: github.event_name == 'workflow_dispatch' && inputs.test_api
         shell: pwsh
         run: |
           $root = Join-Path $env:RUNNER_TEMP ("cg-startup-" + [guid]::NewGuid())
@@ -259,10 +225,3 @@ jobs:
             ${{ env.SETUP }}
             ${{ env.SETUP }}.sha256
           retention-days: 7
-
-      - name: Publish release.
-        if: github.ref_type == 'tag' && env.CG_CONFIG == 'Release' && env.PACKAGE_SUFFIX == ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$(cygpath -u "$SETUP")" "$(cygpath -u "$SETUP").sha256" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client for Windows x64. Choose the installer or portable ZIP. Close CG and update manually using the matching package from GitHub Releases. Private testing, an access code is required."
