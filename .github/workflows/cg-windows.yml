@@ -24,14 +24,14 @@ permissions:
 jobs:
 
   windows:
-    name: Windows x64 (${{ inputs.config || 'Debug' }})
+    name: Windows x64 (${{ github.event_name == 'push' && 'Release' || inputs.config || 'Debug' }})
     runs-on: windows-latest
     timeout-minutes: 360
 
     env:
-      CG_CONFIG: ${{ inputs.config || 'Debug' }}
+      CG_CONFIG: ${{ github.event_name == 'push' && 'Release' || inputs.config || 'Debug' }}
       # Release tags vX.Y.Z set the app version; other builds are 0.0.0 (no update checks).
-      CG_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
+      CG_VERSION: ${{ !inputs.test_api && github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -173,8 +173,12 @@ jobs:
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
+          if errorlevel 1 exit /b 1
           set _CL_=/MP3
           cmake --build ..\out --config %CG_CONFIG% --parallel 1
+          if errorlevel 1 exit /b 1
+          ..\out\cg-tests\%CG_CONFIG%\cg_tests.exe
+          if errorlevel 1 exit /b 1
 
       - name: Disk space after build.
         if: always()
@@ -192,13 +196,44 @@ jobs:
           mkdir -p "$APP"
           cp "$OUT/Telegram.exe" "$APP/CG.exe"
           [ -d "$OUT/modules" ] && cp -r "$OUT/modules" "$APP/"
-          cp "$TBUILD/tdesktop/LICENSE" "$APP/"
+          cp "$TBUILD/tdesktop/LICENSE" "$TBUILD/tdesktop/LEGAL" "$APP/"
           cd "$GITHUB_WORKSPACE/package"
           7z a "CG-$LABEL-win64$PACKAGE_SUFFIX.zip" CG
+          sha256sum "CG-$LABEL-win64$PACKAGE_SUFFIX.zip" > "CG-$LABEL-win64$PACKAGE_SUFFIX.zip.sha256"
           echo "PACKAGE=$GITHUB_WORKSPACE/package/CG-$LABEL-win64$PACKAGE_SUFFIX.zip" >> $GITHUB_ENV
           echo "APP_DIR=$(cygpath -w "$APP")" >> $GITHUB_ENV
           echo "SETUP_NAME=CG-$LABEL-win64$PACKAGE_SUFFIX-setup" >> $GITHUB_ENV
           echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Check startup with an empty profile.
+        if: github.event_name == 'workflow_dispatch' && inputs.test_api
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP ("cg-startup-" + [guid]::NewGuid())
+          $profileDir = New-Item -ItemType Directory -Path (Join-Path $root "profile") -Force
+          $app = Join-Path $root "app"
+          Copy-Item -LiteralPath $env:APP_DIR -Destination $app -Recurse
+          $exe = Join-Path $app "CG.exe"
+          $arguments = '-workdir "' + $profileDir.FullName + '"'
+          $client = Start-Process -FilePath $exe -WorkingDirectory $app -ArgumentList $arguments -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(60)
+            do {
+              Start-Sleep -Milliseconds 500
+              $client.Refresh()
+              if ($client.HasExited) { throw "CG exited before showing the access gate." }
+              if ($client.MainWindowTitle -eq "CG" -and $client.Responding) {
+                Write-Host "CG opened a responsive window. No credentials entered."
+                break
+              }
+              if ([DateTime]::UtcNow -ge $deadline) { throw "No responsive CG window." }
+            } while ($true)
+          } finally {
+            if (-not $client.HasExited) {
+              $null = $client.CloseMainWindow()
+              if (-not $client.WaitForExit(15000)) { throw "CG did not close normally." }
+            }
+          }
 
       - name: Installer.
         shell: pwsh
@@ -220,13 +255,14 @@ jobs:
           name: CG-win64-${{ env.CG_CONFIG }}
           path: |
             ${{ env.PACKAGE }}
+            ${{ env.PACKAGE }}.sha256
             ${{ env.SETUP }}
             ${{ env.SETUP }}.sha256
           retention-days: 7
 
       - name: Publish release.
-        if: github.ref_type == 'tag' && env.PACKAGE_SUFFIX == ''
+        if: github.ref_type == 'tag' && env.CG_CONFIG == 'Release' && env.PACKAGE_SUFFIX == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$(cygpath -u "$SETUP")" "$(cygpath -u "$SETUP").sha256" "$PACKAGE" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client for Windows x64. Install with the -setup.exe file; installed copies update themselves. Private testing, an access code is required."
+        run: gh release create "$GITHUB_REF_NAME" "$(cygpath -u "$SETUP")" "$(cygpath -u "$SETUP").sha256" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "CG $GITHUB_REF_NAME" --notes "Unofficial Telegram client for Windows x64. Choose the installer or portable ZIP. Close CG and update manually using the matching package from GitHub Releases. Private testing, an access code is required."

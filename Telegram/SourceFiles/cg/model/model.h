@@ -1,0 +1,102 @@
+/*
+This file is part of CG, an unofficial Telegram client
+based on Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <optional>
+
+namespace Cg::Model {
+
+using Amount = std::int64_t;
+
+enum class Freshness { Fresh, Stale, Expired };
+
+constexpr Freshness Classify(Amount timestamp, Amount now) {
+	return (timestamp <= 0 || timestamp > now || now - timestamp > 86400)
+		? Freshness::Expired
+		: (now - timestamp < 300)
+		? Freshness::Fresh
+		: Freshness::Stale;
+}
+
+enum class Currency { UsdCents, Nanogram, Stars };
+
+struct Money {
+	Amount amount;
+	Currency currency;
+};
+
+struct Rates {
+	double usdPerGram = 0.;
+	double usdPerStar = 0.;
+};
+
+inline std::optional<Money> Convert(Money value, Currency to, Rates rates) {
+	if (value.amount < 0) return std::nullopt;
+	if (value.currency == to) return value;
+	const auto unit = [&](Currency currency) {
+		return (currency == Currency::Stars)
+			? rates.usdPerStar
+			: (currency == Currency::Nanogram)
+			? rates.usdPerGram / 1e9
+			: 0.01;
+	};
+	const auto fromRate = unit(value.currency);
+	const auto toRate = unit(to);
+	if (!(fromRate > 0 && toRate > 0)
+		|| !std::isfinite(fromRate) || !std::isfinite(toRate)) {
+		return std::nullopt;
+	}
+	const auto result = std::round(value.amount * fromRate / toRate);
+	if (!std::isfinite(result) || result >= 0x1p63) return std::nullopt;
+	return Money{ Amount(result), to };
+}
+
+enum class Rule { Below, Above, Listed, Sold };
+
+struct Observation {
+	Amount floor = -1;
+	Amount listed = -1;
+	Amount saleTime = -1;
+};
+
+inline bool Evaluate(
+		Rule rule,
+		Amount threshold,
+		Observation quote,
+		Freshness freshness,
+		Amount &state) {
+	if (freshness != Freshness::Fresh) return false;
+	if (rule == Rule::Sold || rule == Rule::Listed) {
+		const auto sale = (rule == Rule::Sold);
+		const auto next = sale ? quote.saleTime : quote.listed;
+		if (next < 0 || (sale && next < state)) return false;
+		const auto fire = state >= 0 && next > state && (sale || !state);
+		state = next;
+		return fire;
+	}
+	if (quote.floor < 0 || threshold <= 0) return false;
+	const auto below = (rule == Rule::Below);
+	const auto delta = below
+		? threshold - quote.floor
+		: quote.floor - threshold;
+	if (delta > 0 && state != 1) {
+		state = 1;
+		return true;
+	}
+	if (delta < 0 && -delta >= threshold / 100) state = 0;
+	return false;
+}
+
+template <typename String>
+bool SameAsset(const String &a, const String &b, const String &x, const String &y) {
+	return (a.size() != 0 && a == b) || (x.size() != 0 && x == y);
+}
+
+} // namespace Cg::Model

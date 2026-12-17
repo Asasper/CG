@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
 
+#include "cg/cg_hooks.h" // CG
+
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -817,6 +819,10 @@ void MainMenu::setupMenu() {
 			_controller->session().supportTemplates().reload();
 		});
 	}
+	addAction( // CG
+		tr::lng_cg_companion(),
+		{ &st::menuIconSettings }
+	)->setClickedCallback([] { Cg::Toggle(); });
 	addAction(
 		tr::lng_menu_settings(),
 		{ &st::menuIconSettings }

@@ -3,6 +3,17 @@
 
 nice_target_sources(Telegram ${src_loc}
 PRIVATE
+    cg/alerts/alerts_checker.cpp
+    cg/cg_session.cpp
+    cg/cg_session.h
+    cg/companion/companion_geometry.h
+    cg/companion/companion_navigation.cpp
+    cg/companion/companion_window.cpp
+    cg/companion/companion_window.h
+    cg/market/market_prices.cpp
+    cg/model/model.h
+    cg/passport/passport_screen.cpp
+    cg/ton/ton_client.cpp
     cg/cg_hooks.cpp
     cg/cg_hooks.h
     cg/cg_version.h

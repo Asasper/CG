@@ -8,7 +8,9 @@ CG is an **unofficial** desktop client for Telegram, built from the open source 
 
 ## Status
 
-Early development. The first builds are a rebranded Telegram Desktop with auto-update and crash reports turned off. Trading features come next, see the [roadmap](docs/cg/roadmap.md).
+The CG companion is under development. Open **CG companion** in the main menu to explore the portfolio, gift details, public wallet tracking and local alerts. Windows verification is pending. See the [checklist](docs/cg/windows-checks.md) and [roadmap](docs/cg/roadmap.md).
+
+Profile scans use Telegram. Watching a wallet shares its public address with tonapi.io. Gram rates use the same service. CG does not place orders or sign transactions. Prices are estimates.
 
 ## Planned features
 
@@ -20,7 +22,7 @@ Early development. The first builds are a rebranded Telegram Desktop with auto-u
 
 ## Download
 
-Builds are published on the [Releases](../../releases) page. CG is a portable app: unpack the archive into its own folder and run `CG.exe`. Your session is stored next to `CG.exe`, separately from the official Telegram app.
+Builds are published on the [Releases](../../releases) page. For a portable copy, unpack the ZIP in its own writable folder and run `CG.exe`. For a per-user installation, use the Windows installer. Match the package to the existing installation, close CG and back up your data before updating. The update prompt opens GitHub Releases. It does not install software.
 
 Supported systems: Windows 10 and above (64 bit). macOS and Linux are planned.
 

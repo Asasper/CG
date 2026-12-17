@@ -81,7 +81,7 @@ Each module has one job. Public classes are listed; anything else stays in the `
 
 | Class / file | Responsibility | Public interface |
 |---|---|---|
-| `cg_hooks.h` | Entry points for upstream code. Each is a one-liner that forwards to `Cg::Manager`; does nothing before `Start()` or after `Finish()`. | `Cg::Start()`, `Cg::Finish()`, `Cg::UniqueGiftShown(not_null<Main::Session*>, const Data::UniqueGift &)`, `Cg::ToggleCompanion()` |
+| `cg_hooks.h` | Entry points for upstream code. Each is a one-liner that forwards to `Cg::Manager`; does nothing before `Start()` or after `Finish()`. | `Cg::Start()`, `Cg::Finish()`, `Cg::UniqueGiftShown(not_null<Main::Session*>, const Data::UniqueGift &)`, `Cg::Toggle()` |
 | `Cg::Manager` | Created by `Start()`. Owns the companion window and one `Cg::Session` for the active account (follows `Core::App().domain().activeSessionValue()`). Hides the companion on passcode lock (`Core::App().passcodeLockValue()`). | `companion()`, `session() -> Cg::Session*` (null before login), `sessionValue()` |
 | `Cg::Session` | Per-account container. Created when a `Main::Session` appears, destroyed with it (`session->lifetime()`). | `assets()`, `prices()`, `wallets()`, `watchlist()`, `checker()`, `prefs()` |
 
@@ -207,7 +207,7 @@ Keep this list short. Every line is marked `// CG` (or `# CG`) and listed in [up
 | `Telegram/CMakeLists.txt` | `include(cmake/cg_sources.cmake)` and `include(cmake/cg_tests.cmake)` | compile CG sources and tests |
 | `Telegram/cmake/td_ui.cmake` | add `cg/cg.style` to `style_files` | CG styles |
 | `Telegram/Resources/langs/lang.strings` | one block of `lng_cg_*` keys after `lng_switch_to_this` | CG text, generated `tr::lng_cg_*` |
-| `Telegram/SourceFiles/core/application.cpp` | `Cg::Start()` at the end of `Application::run()`, `Cg::Finish()` in `~Application()` before `_domain->finish()` | create / destroy CG |
+| `Telegram/SourceFiles/core/application.cpp` | `Cg::PassAccessGate()` before windows, `Cg::Start()` after `finishFirstShow()`, `Cg::Finish()` first in `~Application()` | create / destroy CG |
 | `Telegram/SourceFiles/settings/settings_credits_graphics.cpp` | `Cg::UniqueGiftShown(...)` in `GenericCreditsEntryBox` | open the passport on gift click |
 | `Telegram/SourceFiles/window/window_main_menu.cpp` | one menu item "CG companion" → `Cg::ToggleCompanion()` | reopen a closed companion |
 | later, optional: `history/view/media/history_view_premium_gift.cpp` | price chip under a gift bubble | ui-v1 idea, only if it fits in a few lines |
@@ -237,8 +237,8 @@ Not touched: `Main::Session`, `Data::Session`, `ApiWrap`, `api.tl`, `Core::Setti
 
 ## 10. Privacy and safety rules
 
-1. The Telegram session (auth keys, `tdata`) never leaves the process. CG never sends a Telegram user id, phone, username or message content to any server.
-2. Outgoing non-Telegram traffic goes only to an allow-list of hosts kept in one place (`ton/ton_client.cpp` and later `market/market_price_server.cpp`): `tonapi.io` and the CG price server. Requests contain only public identifiers: wallet addresses, NFT and collection addresses, gift slugs.
+1. The Telegram session (auth keys, `tdata`) never leaves the process. The companion sends collectible usernames and numbers only to Telegram when opening their purchase details. It never forwards account identifiers or message contents to external services.
+2. The companion uses HTTPS to `tonapi.io` for public wallet addresses and rates, with an optional user-supplied authorization header. Separately, the release checker requests metadata from `api.github.com`. Both reject redirects. Explicit browser actions open Fragment or GitHub Releases.
 3. No analytics, telemetry or crash reporting.
 4. No unofficial libraries that reuse marketplace login tokens; marketplace data only through official public APIs or the CG price server.
 5. CG never signs or sends transactions and never stores private keys or seed phrases. TON Connect, if added, is used only for an ownership proof.

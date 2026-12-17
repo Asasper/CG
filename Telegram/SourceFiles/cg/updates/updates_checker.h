@@ -28,8 +28,6 @@ private:
 	void check();
 	void handleLatest(const QByteArray &json);
 	void offer(const Release &release);
-	void download(const Release &release);
-	void install(const QByteArray &installer, const QByteArray &checksum);
 
 	QNetworkAccessManager _network;
 	QTimer _timer;

@@ -1,8 +1,7 @@
 ; CG installer (Inno Setup 6). Built by .github/workflows/cg-windows.yml:
 ;   ISCC.exe /DAppDir=<folder with CG.exe> /DAppVersion=X.Y.Z
 ;            /DOutputName=<setup file name> cg_setup.iss
-; Installs per user, without administrator rights, so the in-app
-; updater (Telegram/SourceFiles/cg/updates) can run it silently.
+; Install per user. The release checker never launches this installer.
 
 #define MyAppName "CG"
 #define MyAppPublisher "CG Project"
@@ -32,7 +31,10 @@ SolidCompression=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=force
+CloseApplications=no
+RestartApplications=no
+; Discard legacy cleanup instructions that targeted personal data.
+UninstallLogMode=overwrite
 WizardStyle=modern
 
 [Languages]
@@ -53,13 +55,3 @@ Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 ; Normal install: offer to start CG on the last page.
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
-; Silent install started by the in-app updater: start CG again.
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}\tdata"
-Type: filesandordirs; Name: "{app}\tcache"
-Type: filesandordirs; Name: "{app}\tdumps"
-Type: filesandordirs; Name: "{app}\DebugLogs"
-Type: files; Name: "{app}\log*.txt"
-Type: dirifempty; Name: "{app}"

@@ -2953,6 +2953,7 @@ PRIVATE
 )
 
 include(cmake/cg_sources.cmake) # CG
+include(cmake/cg_tests.cmake) # CG
 
 if (APPLE)
     nice_target_sources(Telegram ${src_loc}

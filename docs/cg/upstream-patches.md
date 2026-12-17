@@ -25,9 +25,9 @@ Every CG change to a file that comes from Telegram Desktop is listed here, so a 
 | `Telegram/SourceFiles/core/application.cpp` | `#include "cg/cg_hooks.h"`; `Cg::PassAccessGate()` in `Application::run()` before windows; `Cg::Start()` after `finishFirstShow()`; `Cg::Finish()` first in `~Application()` | access gate and update checker |
 | `Telegram/Resources/langs/lang.strings` | `lng_cg_*` keys before `// Keys finished` | CG UI strings |
 
-## Feature hooks (planned)
+## Feature hooks under verification
 
-Planned in [architecture.md](architecture.md), section 7. Move a row to a "done" table when it is merged.
+These hooks implement the integration points in [architecture.md](architecture.md), section 7.
 
 | File | Change | Task |
 |---|---|---|

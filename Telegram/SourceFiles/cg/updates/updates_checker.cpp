@@ -13,14 +13,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "ui/boxes/confirm_box.h"
 
-#include <QtCore/QCryptographicHash>
-#include <QtCore/QDir>
-#include <QtCore/QFile>
+#include <QtGui/QDesktopServices>
+#include <QtCore/QPointer>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
-#include <QtCore/QProcess>
-#include <QtCore/QStandardPaths>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
@@ -57,7 +55,8 @@ constexpr auto kCheckInterval = 6 * 60 * 60 * 1000;
 	request.setRawHeader("User-Agent", "CG-Updater");
 	request.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
-		QNetworkRequest::NoLessSafeRedirectPolicy);
+		QNetworkRequest::ManualRedirectPolicy);
+	request.setTransferTimeout(15000);
 	return request;
 }
 
@@ -86,10 +85,20 @@ void Checker::check() {
 		+ QString::fromLatin1(kRepository)
 		+ u"/releases/latest"_q;
 	const auto reply = _network.get(MakeRequest(url));
-	QObject::connect(reply, &QNetworkReply::finished, [=] {
+	constexpr auto kLimit = 1024 * 1024;
+	reply->setReadBufferSize(kLimit + 1);
+	QTimer::singleShot(30000, reply, [=] {
+		if (reply->isRunning()) reply->abort();
+	});
+	QObject::connect(reply, &QNetworkReply::readyRead, reply, [=] {
+		if (reply->bytesAvailable() > kLimit) reply->abort();
+	});
+	QObject::connect(reply, &QNetworkReply::finished, &_timer, [=] {
 		reply->deleteLater();
 		_busy = false;
-		if (reply->error() == QNetworkReply::NoError) {
+		if (reply->error() == QNetworkReply::NoError
+			&& reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
+			&& reply->bytesAvailable() <= kLimit) {
 			handleLatest(reply->readAll());
 		}
 	});
@@ -101,7 +110,9 @@ void Checker::handleLatest(const QByteArray &json) {
 		.version = release.value(u"tag_name"_q).toString(),
 	};
 	const auto current = QString::fromLatin1(kVersion);
-	if (!IsNewer(result.version, current)
+	if (!QRegularExpression(u"^v?[0-9]{1,6}([.][0-9]{1,6}){2}$"_q)
+			.match(result.version).hasMatch()
+		|| !IsNewer(result.version, current)
 		|| result.version == _declinedVersion) {
 		return;
 	}
@@ -124,6 +135,7 @@ void Checker::handleLatest(const QByteArray &json) {
 
 void Checker::offer(const Release &release) {
 	_busy = true;
+	const auto guard = QPointer<QTimer>(&_timer);
 	Ui::show(Ui::MakeConfirmBox({
 		.text = tr::lng_cg_update_available(
 			tr::now,
@@ -132,10 +144,16 @@ void Checker::offer(const Release &release) {
 			lt_current,
 			QString::fromLatin1(kVersion)),
 		.confirmed = [=](Fn<void()> close) {
+			if (guard) {
+				_declinedVersion = release.version;
+				_busy = false;
+				QDesktopServices::openUrl(QUrl(u"https://github.com/"_q
+					+ QString::fromLatin1(kRepository) + u"/releases/latest"_q));
+			}
 			close();
-			download(release);
 		},
 		.cancelled = [=](Fn<void()> close) {
+			if (!guard) return close();
 			_declinedVersion = release.version;
 			_busy = false;
 			close();
@@ -143,55 +161,6 @@ void Checker::offer(const Release &release) {
 		.confirmText = tr::lng_cg_update_install(tr::now),
 		.cancelText = tr::lng_cg_update_later(tr::now),
 	}));
-}
-
-void Checker::download(const Release &release) {
-	const auto checksumReply = _network.get(MakeRequest(release.checksumUrl));
-	QObject::connect(checksumReply, &QNetworkReply::finished, [=] {
-		checksumReply->deleteLater();
-		if (checksumReply->error() != QNetworkReply::NoError) {
-			_busy = false;
-			return;
-		}
-		const auto checksum = checksumReply->readAll();
-		const auto installerReply = _network.get(
-			MakeRequest(release.installerUrl));
-		QObject::connect(installerReply, &QNetworkReply::finished, [=] {
-			installerReply->deleteLater();
-			_busy = false;
-			if (installerReply->error() == QNetworkReply::NoError) {
-				install(installerReply->readAll(), checksum);
-			}
-		});
-	});
-}
-
-void Checker::install(
-		const QByteArray &installer,
-		const QByteArray &checksum) {
-	const auto expected = checksum.trimmed().split(' ').front().toLower();
-	const auto actual = QCryptographicHash::hash(
-		installer,
-		QCryptographicHash::Sha256).toHex();
-	if (expected.isEmpty() || actual != expected) {
-		Ui::show(Ui::MakeInformBox(tr::lng_cg_update_corrupted(tr::now)));
-		return;
-	}
-	const auto folder = QStandardPaths::writableLocation(
-		QStandardPaths::TempLocation);
-	const auto path = QDir(folder).filePath(u"CG-update-setup.exe"_q);
-	auto file = QFile(path);
-	if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
-		|| file.write(installer) != installer.size()) {
-		return;
-	}
-	file.close();
-	const auto started = QProcess::startDetached(
-		path,
-		{ u"/SILENT"_q, u"/SUPPRESSMSGBOXES"_q, u"/NORESTART"_q });
-	if (started) {
-		Core::Quit();
-	}
 }
 
 } // namespace Cg::Updates

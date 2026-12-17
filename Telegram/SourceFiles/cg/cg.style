@@ -1,0 +1,3 @@
+cgPanelWidth: 380px;
+cgPanelHeight: 610px;
+cgDockThreshold: 16px;

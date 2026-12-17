@@ -1,0 +1,82 @@
+/*
+This file is part of CG, an unofficial Telegram client
+based on Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "../model/model.h"
+#include "../companion/companion_geometry.h"
+
+#include <cstdio>
+#include <string_view>
+
+#define CHECK(condition) do { if (!(condition)) { \
+	std::fprintf(stderr, "Check failed at line %d: %s\n", __LINE__, #condition); \
+	return 1; } } while (false)
+
+int main() {
+	using namespace Cg::Model;
+	using namespace Cg::Companion;
+	using namespace std::literals;
+	const auto mainRect = Rect{ 0, 0, 500, 600 };
+	const auto monitors = [](Rect r) {
+		return (r.x >= -400 && r.x + r.width <= 0)
+			|| (r.x >= 0 && r.x + r.width <= 820);
+	};
+	CHECK(Dock(mainRect, 300, Side::Left, monitors) == Side::Left);
+	CHECK(Dock(mainRect, 300, Side::Right, monitors) == Side::Right);
+	CHECK(Dock(mainRect, 370, Side::Right, monitors) == Side::Left);
+	CHECK(Dock(mainRect, 420, Side::Right, monitors) == Side::Free);
+	CHECK(Snap(mainRect, {516, 0, 300, 600}, 16) == Side::Right);
+	CHECK(Snap(mainRect, {517, 0, 300, 600}, 16) == Side::Free);
+	CHECK(Snap(mainRect, {-310, 5, 300, 600}, 16) == Side::Left);
+	CHECK(Snap(mainRect, {500, 700, 300, 600}, 16) == Side::Free);
+	CHECK(Classify(1, 300) == Freshness::Fresh);
+	CHECK(Classify(1, 301) == Freshness::Stale);
+	CHECK(Classify(1, 86401) == Freshness::Stale);
+	CHECK(Classify(1, 86402) == Freshness::Expired);
+	CHECK(Classify(2, 1) == Freshness::Expired);
+	CHECK(Classify(0, 1) == Freshness::Expired);
+	const auto rates = Rates{ 2., .015 };
+	CHECK(Convert({1, Currency::Stars}, Currency::UsdCents, rates)->amount == 2);
+	CHECK(Convert({100, Currency::UsdCents}, Currency::Nanogram, rates)->amount == 500000000);
+	CHECK(Convert({15000000, Currency::Nanogram}, Currency::Stars, rates)->amount == 2);
+	CHECK(!Convert({1, Currency::UsdCents}, Currency::Stars, {}));
+	CHECK(!Convert({INT64_MAX, Currency::Stars}, Currency::Nanogram, rates));
+	CHECK(SameAsset("a"sv, "a"sv, ""sv, "x"sv));
+	CHECK(SameAsset(""sv, ""sv, "x"sv, "x"sv));
+	CHECK(!SameAsset(""sv, ""sv, "x"sv, "y"sv));
+	auto state = Amount(-1);
+	const auto fresh = Freshness::Fresh;
+	CHECK(!Evaluate(Rule::Below, 1000, {990}, Freshness::Stale, state));
+	CHECK(Evaluate(Rule::Below, 1000, {990}, fresh, state));
+	CHECK(!Evaluate(Rule::Below, 1000, {1001}, fresh, state));
+	CHECK(!Evaluate(Rule::Below, 1000, {990}, fresh, state));
+	CHECK(!Evaluate(Rule::Below, 1000, {1010}, fresh, state));
+	CHECK(Evaluate(Rule::Below, 1000, {999}, fresh, state));
+	state = -1;
+	CHECK(Evaluate(Rule::Above, 1000, {1001}, fresh, state));
+	state = -1;
+	CHECK(!Evaluate(Rule::Listed, 0, {-1, 0}, fresh, state));
+	CHECK(Evaluate(Rule::Listed, 0, {-1, 1}, fresh, state));
+	CHECK(!Evaluate(Rule::Listed, 0, {-1, 2}, fresh, state));
+	state = -1;
+	CHECK(!Evaluate(Rule::Sold, 0, {-1, -1, 1}, fresh, state));
+	CHECK(Evaluate(Rule::Sold, 0, {-1, -1, 2}, fresh, state));
+	CHECK(!Evaluate(Rule::Sold, 0, {-1, -1, 2}, fresh, state));
+	CHECK(!Evaluate(Rule::Sold, 0, {-1, -1, 3}, Freshness::Expired, state));
+	CHECK(state == 2);
+	CHECK(!Evaluate(Rule::Sold, 0, {-1, -1, 1}, fresh, state));
+	CHECK(state == 2);
+	state = -1;
+	CHECK(!Evaluate(Rule::Above, 50, {-1}, fresh, state));
+	CHECK(!Evaluate(Rule::Above, 50, {50}, fresh, state));
+	CHECK(Evaluate(Rule::Above, 50, {51}, fresh, state));
+	CHECK(!Evaluate(Rule::Above, 50, {49}, fresh, state));
+	CHECK(Evaluate(Rule::Above, 50, {52}, fresh, state));
+	CHECK(!Convert({-1, Currency::Stars}, Currency::UsdCents, rates));
+	CHECK(!SameAsset(""sv, ""sv, ""sv, ""sv));
+	CHECK(Dock(mainRect, 300, Side::Free, monitors) == Side::Free);
+	return 0;
+}

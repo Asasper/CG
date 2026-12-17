@@ -7,7 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+namespace Main { class Session; }
+namespace Data { struct UniqueGift; }
+
 namespace Cg {
+
+void Toggle();
+void UniqueGiftShown(Main::Session *session, const Data::UniqueGift &gift);
 
 [[nodiscard]] bool PassAccessGate();
 void Start();
