@@ -20,9 +20,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Cg::Access {
 namespace {
 
-constexpr auto kSalt = "7ee2e3c471b9ab037d07a7daef2718e5";
+constexpr auto kSalt = "7c93c11857a7334895cef245279608af";
 constexpr auto kExpectedHash
-	= "26a45cb97551c0afb4d82fc2f3e999e3e936f2b374e98fb28ba613edcd5d9acf";
+	= "694a31758117344bdf1e0e435826f7eae1791931ed76f2e48c243d69ea9a2d86";
 constexpr auto kIterations = 100000;
 
 [[nodiscard]] QString Normalize(const QString &code) {
