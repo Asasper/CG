@@ -23,6 +23,11 @@ PRIVATE
     cg/updates/updates_checker.h
 )
 
+# Static Qt Network uses the Windows DNS Client API.
+if (WIN32)
+    target_link_libraries(Telegram PRIVATE dnsapi)
+endif()
+
 # CI passes -D CG_VERSION=X.Y.Z for release builds.
 if (DEFINED CG_VERSION)
     target_compile_definitions(Telegram PRIVATE CG_VERSION_STR="${CG_VERSION}")
