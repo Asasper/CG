@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QStackedWidget>
 #include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
 #include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QVBoxLayout>
@@ -53,6 +54,65 @@ QVBoxLayout *Card(QLayout *parent) {
 	parent->addWidget(card);
 	return new QVBoxLayout(card);
 }
+
+class ValueChart final : public QWidget {
+public:
+	std::vector<Model::PortfolioPoint> points;
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		if (points.size() < 2) return;
+		const auto [low, high] = std::minmax_element(
+			points.begin(), points.end(), [](const auto &a, const auto &b) {
+				return a.cents < b.cents;
+			});
+		const auto span = points.back().time - points.front().time;
+		const auto range = high->cents - low->cents;
+		const auto area = QRectF(rect()).adjusted(6, 8, -6, -25);
+		auto painter = QPainter(this);
+		painter.setRenderHint(QPainter::Antialiasing);
+		const auto dark = palette().color(QPalette::WindowText).lightness() >= 128;
+		const auto accent = dark ? QColor(25, 200, 156) : QColor(0, 115, 90);
+		painter.setPen(QColor(132, 150, 170, 55));
+		for (auto i = 0; i != 4; ++i) {
+			const auto y = area.top() + area.height() * i / 3;
+			painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
+		}
+		const auto format = span < 86400 ? u"HH:mm"_q : u"dd MMM"_q;
+		const auto labels = QRect(5, height() - 20, width() - 10, 20);
+		painter.setPen(palette().color(QPalette::WindowText));
+		painter.drawText(labels, Qt::AlignLeft | Qt::AlignVCenter,
+			QDateTime::fromSecsSinceEpoch(points.front().time).toString(format));
+		painter.drawText(labels, Qt::AlignRight | Qt::AlignVCenter,
+			QDateTime::fromSecsSinceEpoch(points.back().time).toString(format));
+		auto previous = QPointF();
+		auto time = Model::Amount(0);
+		auto fill = accent;
+		fill.setAlpha(30);
+		for (const auto &point : points) {
+			const auto x = area.left() + area.width() * (point.time - points.front().time) / span;
+			const auto y = range
+				? area.bottom() - area.height() * (point.cents - low->cents) / range
+				: area.center().y();
+			const auto next = QPointF(x, y);
+			if (time && point.time - time <= 86400) {
+				auto path = QPainterPath(previous);
+				path.lineTo(next);
+				path.lineTo(x, area.bottom());
+				path.lineTo(previous.x(), area.bottom());
+				painter.fillPath(path, fill);
+				painter.setPen(QPen(accent, 2));
+				painter.drawLine(previous, next);
+			}
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(accent);
+			const auto radius = (points.size() < 40 || point.time == points.back().time) ? 3. : 1.;
+			painter.drawEllipse(next, radius, radius);
+			previous = next;
+			time = point.time;
+		}
+	}
+};
 
 QString LookupKey(QString input) {
 	if (input.size() > 256) return {};
@@ -190,6 +250,11 @@ void Manager::setup() {
 	valuation->addWidget(_total, 1);
 	_coverage = Label({});
 	valuation->addWidget(_coverage);
+	_historyButton = button(tr::lng_cg_history(tr::now), [=] {
+		_stack->setCurrentIndex(4);
+		renderHistory();
+	});
+	summary->addWidget(_historyButton);
 	const auto counts = new QHBoxLayout();
 	assets->addLayout(counts);
 	const auto categories = QStringList{ tr::lng_cg_gifts(tr::now),
@@ -456,6 +521,76 @@ void Manager::setup() {
 	scroll->setWidgetResizable(true);
 	scroll->setWidget(page);
 	_stack->addWidget(scroll);
+
+	const auto history = new QWidget();
+	const auto historyLayout = new QVBoxLayout(history);
+	historyLayout->addWidget(button(tr::lng_cg_back(tr::now), [=] {
+		_stack->setCurrentIndex(2);
+	}));
+	const auto card = Card(historyLayout);
+	card->parentWidget()->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	const auto header = new QHBoxLayout();
+	card->addLayout(header);
+	header->addWidget(Heading(tr::lng_cg_history(tr::now)), 1);
+	_period = new QTabBar();
+	_period->setDrawBase(false);
+	_period->setObjectName(u"currency"_q);
+	_period->addTab(tr::lng_cg_history_day(tr::now));
+	_period->addTab(tr::lng_cg_history_week(tr::now));
+	_period->addTab(tr::lng_cg_history_month(tr::now));
+	_period->setCurrentIndex(1);
+	header->addWidget(_period);
+	_historyValue = Heading({});
+	card->addWidget(_historyValue);
+	_chart = new ValueChart();
+	_chart->setObjectName(u"historyPlot"_q);
+	_chart->setFixedHeight(120);
+	card->addWidget(_chart);
+	_historyHint = Label({});
+	card->addWidget(_historyHint);
+	_observations = new QListWidget();
+	historyLayout->addWidget(_observations, 1);
+	historyLayout->addStretch(0);
+	_stack->addWidget(history);
+	connect(_period, &QTabBar::currentChanged, this, [=] { renderHistory(); });
+}
+
+void Manager::renderHistory() {
+	if (!_session || _stack->currentIndex() != 4) return;
+	const auto chart = static_cast<ValueChart*>(_chart);
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	const auto days = (_period->currentIndex() == 0) ? 1
+		: (_period->currentIndex() == 1) ? 7 : 30;
+	const auto position = _observations->verticalScrollBar()->value();
+	_observations->clear();
+	chart->points.clear();
+	for (const auto &point : _session->history.points()) {
+		if (point.time >= now - days * 86400 && point.time <= now) {
+			chart->points.push_back(point);
+		}
+	}
+	const auto dollars = [](Model::Amount cents) {
+		return u"$%1.%2"_q.arg(qint64(cents / 100)).arg(int(cents % 100), 2, 10, QChar('0'));
+	};
+	const auto count = chart->points.size();
+	_historyValue->setVisible(count > 0);
+	if (count) {
+		_historyValue->setText(dollars(chart->points.back().cents)
+			+ u"  ·  "_q + tr::lng_cg_history_latest(tr::now));
+	}
+	_historyHint->setText(!count ? tr::lng_cg_history_intro(tr::now)
+		: count == 1 ? tr::lng_cg_history_one(tr::now)
+		: tr::lng_cg_history_note(tr::now));
+	_observations->setVisible(count > 0);
+	chart->setVisible(count > 1);
+	chart->update();
+	for (auto i = chart->points.rbegin(); i != chart->points.rend(); ++i) {
+		const auto date = QDateTime::fromSecsSinceEpoch(i->time);
+		_observations->addItem(date.toString(u"dd MMM, HH:mm"_q)
+			+ u"    "_q + dollars(i->cents) + u"\n"_q
+			+ tr::lng_cg_gifts(tr::now) + u"  "_q + QString::number(i->gifts));
+	}
+	_observations->verticalScrollBar()->setValue(position);
 }
 
 void Manager::showAsset(QString key) {
@@ -486,7 +621,8 @@ void Manager::refresh() {
 		return;
 	}
 	const auto &s = *_session;
-	if (_selected.isEmpty()) _stack->setCurrentIndex(2);
+	if (_selected.isEmpty() && _stack->currentIndex() != 4) _stack->setCurrentIndex(2);
+	renderHistory();
 	const auto position = _portfolio->verticalScrollBar()->value();
 	const auto asset = Current(_portfolio);
 	_portfolio->clear();
@@ -497,16 +633,7 @@ void Manager::refresh() {
 		const auto origin = item.wallet ? tr::lng_cg_wallet(tr::now)
 			: item.hosted ? tr::lng_cg_hosted(tr::now) : tr::lng_cg_profile(tr::now);
 		const auto description = item.key + u"  "_q + item.model + u"  "_q + item.backdrop;
-		const auto cached = s.quotes.value(item.key).toObject();
-		const auto recent = Model::Classify(cached.value(u"time"_q).toInteger(),
-			now);
-		const auto useQuote = recent != Model::Freshness::Expired
-			&& cached.value(u"unit"_q).toString() == u"USD"_q;
-		const auto stale = useQuote && (recent == Model::Freshness::Stale
-			|| s.restored.contains(item.key));
-		const auto cents = useQuote
-			? int64(cached.value(u"value"_q).toInteger(item.cents))
-			: item.cents;
+		const auto [cents, stale] = s.estimate(item, now);
 		summary.add(item.key.startsWith('@'), item.key.startsWith('+'), cents, stale);
 		if (!description.contains(_filter->text(), Qt::CaseInsensitive)) continue;
 		Row(_portfolio, item.key, description + u"\n"_q + origin
@@ -533,6 +660,9 @@ void Manager::refresh() {
 	const auto prompt = !s.profileEnabled && s.wallets.isEmpty();
 	const auto unknown = empty && (busy || failed || prompt);
 	_total->setText(s.price(summary.estimate(), u"USD"_q));
+	_historyButton->setVisible(counts[0] > 0
+		|| (!s.history.points().empty()
+			&& s.history.points().back().time >= now - Model::ValueHistory::Window));
 	_coverage->setVisible(counts[0] > 0);
 	_coverage->setText(tr::lng_cg_priced(tr::now) + u"  %1 / %2"_q.arg(summary.priced).arg(counts[0]));
 	for (auto i = 0; i != 3; ++i) {

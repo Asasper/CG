@@ -57,6 +57,12 @@ public:
 	[[nodiscard]] QString price(int64 amount, const QString &unit) const;
 	[[nodiscard]] bool owns(Main::Session *account) const { return _account == account; }
 
+	struct Estimate {
+		int64 cents = -1;
+		bool stale = false;
+	};
+	Estimate estimate(const Asset &item, int64 now) const;
+	Model::ValueHistory history;
 	bool profileEnabled = false;
 	bool onboarded = false;
 	[[nodiscard]] bool walletsLoading() const {
@@ -115,6 +121,7 @@ private:
 	int _cursor = 0;
 	int _generation = 0;
 	int64 _retryAt = 0;
+	bool _sampling = false;
 	bool _busy = false;
 	QNetworkAccessManager _network;
 	QList<Asset> _scanning;

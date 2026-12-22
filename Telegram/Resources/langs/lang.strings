@@ -9720,6 +9720,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_update_later" = "Later";
 "lng_cg_companion" = "CG companion";
 "lng_cg_login" = "Sign in to Telegram in the main window.";
+"lng_cg_history" = "Value history";
+"lng_cg_history_intro" = "Refresh your portfolio to record a USD estimate. Only the last complete estimate in each hour is kept.";
+"lng_cg_history_note" = "USD estimates include changes to your collection. Gaps longer than a day are left open.";
+"lng_cg_history_one" = "One observation so far. Refresh in a later hour to see a trend.";
+"lng_cg_history_latest" = "Last observation";
+"lng_cg_history_day" = "24h";
+"lng_cg_history_week" = "7d";
+"lng_cg_history_month" = "30d";
 "lng_cg_gifts" = "Gifts";
 "lng_cg_handles" = "Usernames";
 "lng_cg_numbers" = "Numbers";

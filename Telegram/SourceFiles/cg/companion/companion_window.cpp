@@ -240,6 +240,7 @@ void Manager::updateTheme() {
 		QScrollArea, QTabWidget::pane { border: none; }
 		QFrame#card { background: %3; border: 1px solid %4; border-radius: 14px; }
 		QLabel { color: %5; background: transparent; padding: 2px; }
+		QWidget#historyPlot { color: %1; }
 		QLabel#balance { font-size: 23px; font-weight: 700; color: %1; }
 		QTabBar#currency::tab { padding: 5px 7px; background: %8; border-radius: 6px; }
 		QTabBar#currency::tab:selected { background: %9; color: #04251e; }

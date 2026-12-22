@@ -52,6 +52,7 @@ private:
 	void refresh();
 	void showAsset(QString key);
 	void renderPassport();
+	void renderHistory();
 	void updatePreview();
 	void save();
 	void sync();
@@ -65,6 +66,12 @@ private:
 	std::unique_ptr<QWidget> _content;
 	QStackedWidget *_stack = nullptr;
 	QTabWidget *_tabs = nullptr;
+	QPushButton *_historyButton = nullptr;
+	QTabBar *_period = nullptr;
+	QLabel *_historyValue = nullptr;
+	QLabel *_historyHint = nullptr;
+	QListWidget *_observations = nullptr;
+	QWidget *_chart = nullptr;
 	QLabel *_total = nullptr;
 	QLabel *_coverage = nullptr;
 	QLabel *_counts[3] = {};

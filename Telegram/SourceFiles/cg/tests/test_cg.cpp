@@ -33,6 +33,28 @@ int main() {
 	CHECK(summary.estimate() == 123 && summary.priced == 2 && summary.saved);
 	summary.add(false, false, std::numeric_limits<Amount>::max(), false);
 	CHECK(summary.estimate() == 123 && summary.priced == 2);
+	auto history = ValueHistory();
+	auto sample = PortfolioSummary();
+	CHECK(!history.record(sample, 3600));
+	sample.add(false, false, 1200, false);
+	CHECK(history.record(sample, 3600));
+	CHECK(history.record(sample, 3700));
+	CHECK(history.points().size() == 1 && history.points().front().time == 3700);
+	CHECK(!history.append({ 3400, 900, 1 }, 3800));
+	CHECK(!history.append({ 4000, 900, 1 }, 3800));
+	CHECK(!history.append({ 3800, -1, 1 }, 3800));
+	CHECK(!history.append({ 3800, 1200, 0 }, 3800));
+	CHECK(!history.append({ 1, 1200, 1 }, ValueHistory::Window + 2));
+	sample.saved = true;
+	CHECK(!history.record(sample, 7200));
+	sample.saved = false;
+	sample.add(false, false, -1, false);
+	CHECK(!history.record(sample, 7200));
+	for (auto i = 2; i <= 800; ++i) {
+		CHECK(history.append({ i * 3600, 1400, 2 }, i * 3600));
+	}
+	CHECK(history.points().size() == 721);
+	CHECK(history.points().front().time == 80 * 3600);
 	auto panel = Visibility();
 	CHECK(panel.visible(false, true));
 	panel.dismissed = true;

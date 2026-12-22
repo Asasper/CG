@@ -68,6 +68,17 @@ Session::Session(not_null<Main::Session*> account, Fn<void()> repaint)
 	}
 	wallets = read("cg_wallets");
 	rules = read("cg_watchlist");
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	const auto data = account->local().readPref<QByteArray>("cg_value_history");
+	if (data.size() <= 65536) {
+		const auto rows = QJsonDocument::fromJson(data).array();
+		for (const auto &row : rows) {
+			const auto values = row.toArray();
+			if (values.size() != 3) continue;
+			history.append({ values.at(0).toInteger(), values.at(1).toInteger(-1),
+				values.at(2).toInt() }, now);
+		}
+	}
 	quotes = read("cg_price_cache");
 	for (const auto &key : quotes.keys()) restored.insert(key);
 	_rates.usdPerStar = account->appConfig().starsSellRate() / 100.;
@@ -106,6 +117,7 @@ void Session::begin(bool profile) {
 		onboarded = true;
 		_account->local().writePref<QByteArray>("cg_onboarded", QByteArray("1"));
 	}
+	_sampling = true;
 	if (profileEnabled) scan();
 	if (!walletsLoading()) refreshWallets();
 }
@@ -185,6 +197,21 @@ void Session::inspect(const Data::UniqueGift &gift) {
 	request(gift.slug);
 }
 
+Session::Estimate Session::estimate(const Asset &item, int64 now) const {
+	const auto cached = quotes.value(item.key).toObject();
+	const auto recent = Model::Classify(cached.value(u"time"_q).toInteger(),
+		now);
+	const auto useQuote = recent != Model::Freshness::Expired
+		&& cached.value(u"unit"_q).toString() == u"USD"_q;
+	const auto stale = useQuote && (recent == Model::Freshness::Stale
+		|| restored.contains(item.key));
+	if (stale && item.cents >= 0) return { item.cents, false };
+	const auto cents = useQuote
+		? int64(cached.value(u"value"_q).toInteger(item.cents))
+		: item.cents;
+	return { cents, stale };
+}
+
 void Session::rebuild() {
 	assets.clear();
 	auto addresses = QMap<QString, QString>();
@@ -202,6 +229,25 @@ void Session::rebuild() {
 	for (const auto &asset : _profile) insert(asset);
 	for (const auto &list : _nfts) {
 		for (const auto &asset : list) insert(asset);
+	}
+	if (_sampling && !loading && !walletsLoading()) {
+		_sampling = false;
+		if (!failed && walletErrors.isEmpty()) {
+			const auto now = QDateTime::currentSecsSinceEpoch();
+			auto summary = Model::PortfolioSummary();
+			for (const auto &item : assets) {
+				const auto [cents, stale] = estimate(item, now);
+				summary.add(item.key.startsWith('@'), item.key.startsWith('+'), cents, stale);
+			}
+			if (history.record(summary, now)) {
+				auto rows = QJsonArray();
+				for (const auto &point : history.points()) {
+					rows.append(QJsonArray{ qint64(point.time), qint64(point.cents), point.gifts });
+				}
+				_account->local().writePref<QByteArray>(
+					"cg_value_history", QJsonDocument(rows).toJson(QJsonDocument::Compact));
+			}
+		}
 	}
 	_repaint();
 }

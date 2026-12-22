@@ -7,7 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <vector>
 #include <cmath>
 #include <limits>
 #include <cstdint>
@@ -37,6 +39,46 @@ struct PortfolioSummary {
 	Amount estimate() const {
 		return priced ? cents : -1;
 	}
+};
+
+struct PortfolioPoint {
+	Amount time = 0;
+	Amount cents = 0;
+	int gifts = 0;
+};
+
+class ValueHistory {
+public:
+	static constexpr auto Window = 30 * 86400;
+
+	bool append(PortfolioPoint point, Amount now) {
+		if (point.time <= 0 || point.time > now || now - point.time > Window
+			|| point.cents < 0 || point.gifts <= 0) {
+			return false;
+		}
+		if (!_points.empty() && point.time < _points.back().time) return false;
+		_points.erase(_points.begin(), std::lower_bound(
+			_points.begin(), _points.end(), now - Window,
+			[](PortfolioPoint entry, Amount cutoff) { return entry.time < cutoff; }));
+		if (!_points.empty() && point.time / 3600 == _points.back().time / 3600) {
+			_points.back() = point;
+		} else {
+			_points.push_back(point);
+		}
+		return true;
+	}
+
+	bool record(const PortfolioSummary &summary, Amount now) {
+		if (summary.saved || summary.priced != summary.counts[0]) return false;
+		return append({ now, summary.estimate(), summary.priced }, now);
+	}
+
+	const std::vector<PortfolioPoint> &points() const {
+		return _points;
+	}
+
+private:
+	std::vector<PortfolioPoint> _points;
 };
 
 enum class Freshness { Fresh, Stale, Expired };
