@@ -7,13 +7,37 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include <array>
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <optional>
 
 namespace Cg::Model {
 
 using Amount = std::int64_t;
+
+struct PortfolioSummary {
+	std::array<int, 3> counts = {};
+	Amount cents = 0;
+	int priced = 0;
+	bool saved = false;
+
+	void add(bool username, bool number, Amount value, bool stale) {
+		++counts[username ? 1 : number ? 2 : 0];
+		if (username || number || value < 0
+			|| value > std::numeric_limits<Amount>::max() - cents) {
+			return;
+		}
+		cents += value;
+		++priced;
+		saved = saved || stale;
+	}
+
+	Amount estimate() const {
+		return priced ? cents : -1;
+	}
+};
 
 enum class Freshness { Fresh, Stale, Expired };
 

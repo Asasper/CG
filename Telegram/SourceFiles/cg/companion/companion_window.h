@@ -10,7 +10,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "cg/companion/companion_geometry.h"
 #include "cg/companion/companion_visibility.h"
 
+#include <QtCore/QCache>
 #include <QtCore/QPointer>
+#include <QtGui/QIcon>
 #include <QtWidgets/QWidget>
 
 class QCheckBox;
@@ -21,6 +23,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+class QTabBar;
 class QTabWidget;
 
 namespace Main { class Session; }
@@ -49,6 +52,7 @@ private:
 	void refresh();
 	void showAsset(QString key);
 	void renderPassport();
+	void updatePreview();
 	void save();
 	void sync();
 	void dock();
@@ -63,7 +67,11 @@ private:
 	QTabWidget *_tabs = nullptr;
 	QLabel *_total = nullptr;
 	QLabel *_coverage = nullptr;
-	QWidget *_space = nullptr;
+	QLabel *_counts[3] = {};
+	QWidget *_explore = nullptr;
+	QWidget *_walletCard = nullptr;
+	QLabel *_preview = nullptr;
+	QLabel *_attributes = nullptr;
 	QLabel *_empty = nullptr;
 	QLabel *_noRules = nullptr;
 	QLabel *_noAlerts = nullptr;
@@ -79,6 +87,7 @@ private:
 	QPushButton *_read = nullptr;
 	QLabel *_status = nullptr;
 	QLabel *_details = nullptr;
+	QCache<QString, QIcon> _assetIcons{ 256 };
 	QListWidget *_portfolio = nullptr;
 	QListWidget *_wallets = nullptr;
 	QListWidget *_rules = nullptr;
@@ -89,7 +98,7 @@ private:
 	QCheckBox *_follow = nullptr;
 	QCheckBox *_model = nullptr;
 	QComboBox *_side = nullptr;
-	QComboBox *_currency = nullptr;
+	QTabBar *_currency = nullptr;
 	QComboBox *_rule = nullptr;
 	QDoubleSpinBox *_threshold = nullptr;
 	QPushButton *_watch = nullptr;

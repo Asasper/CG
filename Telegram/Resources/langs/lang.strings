@@ -9720,6 +9720,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_update_later" = "Later";
 "lng_cg_companion" = "CG companion";
 "lng_cg_login" = "Sign in to Telegram in the main window.";
+"lng_cg_gifts" = "Gifts";
+"lng_cg_handles" = "Usernames";
+"lng_cg_numbers" = "Numbers";
+"lng_cg_priced" = "Gifts priced";
+"lng_cg_explore" = "Check a gift price";
+"lng_cg_hint" = "Paste a Telegram gift link to see its value and set a price alert. You can track gifts you do not own.";
+"lng_cg_wallet_hint" = "Add a public TON address to include its collectibles in your portfolio.";
 "lng_cg_welcome" = "Your collectibles";
 "lng_cg_position" = "Window";
 "lng_cg_wallets" = "Watched wallets";
@@ -9729,10 +9736,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_no_rules" = "Open a gift and choose a price, listing or sale alert to follow it here.";
 "lng_cg_no_alerts" = "New alerts will appear here when a rule is triggered.";
 "lng_cg_find" = "Find a gift";
-"lng_cg_invalid_slug" = "Enter a gift ID like PlushPepe-1.";
+"lng_cg_invalid_slug" = "Try PlushPepe-1 or https://t.me/nft/PlushPepe-1.";
 "lng_cg_intro" = "CG reads collectible gifts, usernames and collectible numbers from your profile. It cannot spend funds or sign transactions. Watching a wallet shares its public address with tonapi.io. Gram rates also come from tonapi.io.";
 "lng_cg_scan" = "Scan my profile";
-"lng_cg_assets" = "My assets";
+"lng_cg_assets" = "Portfolio";
 "lng_cg_watchlist" = "Watchlist";
 "lng_cg_settings" = "Settings";
 "lng_cg_refresh" = "Refresh";
@@ -9740,9 +9747,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_hosted" = "Hosted";
 "lng_cg_profile" = "Profile";
 "lng_cg_loading" = "Loading…";
-"lng_cg_empty" = "No collectibles found. Try adding a wallet or looking up a gift.";
+"lng_cg_empty" = "No collectibles found in the connected sources.";
 "lng_cg_failed" = "Refresh failed. Saved values may be out of date.";
-"lng_cg_total" = "Estimated value of priced gifts";
+"lng_cg_total" = "Estimated gift value";
 "lng_cg_address" = "Public TON address";
 "lng_cg_label" = "Optional label";
 "lng_cg_add" = "Watch wallet";
@@ -9778,7 +9785,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_rate" = "Gram conversion is stale or unavailable. USD is used when no rate is available.";
 "lng_cg_filter" = "Filter by name or model";
 "lng_cg_open" = "Open gift";
-"lng_cg_slug" = "Gift ID, e.g. PlushPepe-1";
+"lng_cg_slug" = "Gift ID or t.me/nft/ link";
 "lng_cg_disconnect" = "Remove wallet";
 "lng_cg_optional_key" = "Optional TonAPI key";
 "lng_cg_save_key" = "Save key for tonapi.io";

@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QVBoxLayout>
+#include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
 
 namespace Cg {
@@ -239,7 +240,9 @@ void Manager::updateTheme() {
 		QScrollArea, QTabWidget::pane { border: none; }
 		QFrame#card { background: %3; border: 1px solid %4; border-radius: 14px; }
 		QLabel { color: %5; background: transparent; padding: 2px; }
-		QLabel#hint { background: %3; padding: 18px; border-radius: 12px; }
+		QLabel#balance { font-size: 23px; font-weight: 700; color: %1; }
+		QTabBar#currency::tab { padding: 5px 7px; background: %8; border-radius: 6px; }
+		QTabBar#currency::tab:selected { background: %9; color: #04251e; }
 		QLabel#heading { font-size: 18px; font-weight: 700; color: %1; }
 		QTabBar::tab { background: %3; padding: 9px 12px; margin-right: 3px;
 			color: %5; border-radius: 9px; font-weight: 600; }

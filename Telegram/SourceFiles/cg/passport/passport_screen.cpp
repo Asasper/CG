@@ -35,11 +35,20 @@ void Manager::renderPassport() {
 	_watch->setVisible(gift);
 	_watch->setEnabled(!expired && (_rule->currentIndex() >= 2
 		|| _model->isChecked() || unit == u"USD"_q));
-	_title->setText(_selected);
+	updatePreview();
+	_title->setToolTip(_selected);
+	_title->setText(_title->fontMetrics().elidedText(
+		_selected, Qt::ElideMiddle, qMax(100, width() - 124)));
 	_metrics->setVisible(gift && !expired);
 	_note->setVisible(gift);
 	auto rows = QStringList();
 	const auto asset = s.assets.value(_selected.toLower(), s.inspected.value(_selected));
+	const auto model = quote.value(u"model"_q).toString(asset.model);
+	auto traits = QStringList();
+	if (!model.isEmpty()) traits << model;
+	if (!asset.backdrop.isEmpty()) traits << asset.backdrop;
+	_attributes->setVisible(gift && !traits.isEmpty());
+	_attributes->setText(traits.join(u"  ·  "_q));
 	if (!asset.owner.isEmpty()) rows << asset.owner;
 	if (s.errors.contains(_selected)) rows << tr::lng_cg_failed(tr::now);
 	if (!gift) {
@@ -73,8 +82,6 @@ void Manager::renderPassport() {
 		};
 		count(tr::lng_cg_count(tr::now), u"count"_q);
 		count(tr::lng_cg_external(tr::now), u"external"_q);
-		const auto name = quote.value(u"model"_q).toString(asset.model);
-		if (!name.isEmpty()) rows << name;
 		count(tr::lng_cg_model(tr::now), u"modelFloor"_q);
 		if (s.rateStale && s.currency == Model::Currency::Nanogram) {
 			rows << tr::lng_cg_rate(tr::now);

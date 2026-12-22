@@ -68,6 +68,7 @@ public:
 	int unread = 0;
 	Model::Currency currency = Model::Currency::UsdCents;
 	QMap<QString, Asset> assets;
+	QString previewKey;
 	QMap<QString, Asset> inspected;
 	QMap<QString, QString> purchases;
 	QSet<QString> errors;
@@ -92,6 +93,7 @@ private:
 	void flush();
 	void persistState();
 	void completeWallet(const QString &raw);
+	void rememberPreview(const Data::UniqueGift &gift);
 	void verifyGift(const QString &key);
 
 	const not_null<Main::Session*> _account;

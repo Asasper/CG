@@ -185,6 +185,7 @@ void Session::listing(const QString &key, Fn<void(const MTP::Error&)> fail) {
 			return;
 		}
 		const auto &item = *gift->unique;
+		if (key == previewKey) rememberPreview(item);
 		quote[u"listed"_q] = int(item.nanoTonForResale > 0 || item.starsForResale > 0);
 		quote[u"model"_q] = item.model.name;
 		quotes.insert(key, quote);

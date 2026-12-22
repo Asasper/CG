@@ -10,7 +10,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "cg/cg_session.h"
 #include "lang/lang_keys.h"
 
-#include <limits>
 #include <QtCore/QDateTime>
 #include <QtCore/QRegularExpression>
 #include <QtGui/QDesktopServices>
@@ -26,6 +25,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QStackedWidget>
+#include <QtGui/QPainter>
+#include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QVBoxLayout>
 
@@ -53,6 +54,43 @@ QVBoxLayout *Card(QLayout *parent) {
 	return new QVBoxLayout(card);
 }
 
+QString LookupKey(QString input) {
+	if (input.size() > 256) return {};
+	const auto text = input.trimmed();
+	static const auto link = QRegularExpression(
+		u"\\A(?:https://)?t[.]me/nft/([a-zA-Z0-9_]+-[0-9]+)/?\\z"_q);
+	const auto match = link.match(text);
+	return match.hasMatch() ? match.captured(1) : text;
+}
+
+QPixmap AssetIcon(const Asset &asset, int size, qreal ratio) {
+	auto result = QPixmap(QSize(size, size) * ratio);
+	result.setDevicePixelRatio(ratio);
+	result.fill(Qt::transparent);
+	auto painter = QPainter(&result);
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setRenderHint(QPainter::SmoothPixmapTransform);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(QColor::fromHsv(155 + (asset.key.size() * 13 % 115), 150, 126));
+	painter.drawRoundedRect(QRectF(0, 0, size, size), size / 4., size / 4.);
+	if (!asset.thumbnail.isNull()) {
+		const auto bounds = asset.thumbnail.size().scaled(size - 4, size - 4, Qt::KeepAspectRatio);
+		auto rect = QRect(QPoint(), bounds);
+		rect.moveCenter(QPoint(size / 2, size / 2));
+		painter.drawImage(rect, asset.thumbnail);
+	} else {
+		auto font = QApplication::font();
+		font.setFamily(u"Segoe UI"_q);
+		font.setPixelSize(size / 2);
+		font.setBold(true);
+		painter.setFont(font);
+		painter.setPen(Qt::white);
+		painter.drawText(QRect(0, 0, size, size), Qt::AlignCenter, asset.key.left(1).toUpper());
+	}
+	painter.end();
+	return result;
+}
+
 QStringList Rules() {
 	return { tr::lng_cg_below(tr::now), tr::lng_cg_above(tr::now),
 		tr::lng_cg_listed(tr::now), tr::lng_cg_sold(tr::now) };
@@ -72,6 +110,7 @@ void Row(QListWidget *list, QString key, QString text, QString selected) {
 } // namespace
 
 void Manager::setup() {
+	_assetIcons.clear();
 	_content = std::make_unique<QWidget>();
 	_content->setObjectName(u"panel"_q);
 	_content->setAttribute(Qt::WA_StyledBackground);
@@ -118,18 +157,25 @@ void Manager::setup() {
 	_stack->addWidget(_tabs);
 	const auto tab = [&](QString name) {
 		const auto page = new QWidget();
-		_tabs->addTab(page, name);
+		const auto scroll = new QScrollArea();
+		scroll->setWidgetResizable(true);
+		scroll->setWidget(page);
+		_tabs->addTab(scroll, name);
 		return new QVBoxLayout(page);
 	};
 	const auto assets = tab(tr::lng_cg_assets(tr::now));
 	const auto summary = Card(assets);
+	summary->parentWidget()->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	const auto top = new QHBoxLayout();
 	summary->addLayout(top);
-	_total = Heading({});
-	top->addWidget(_total, 1);
-	_currency = new QComboBox();
-	_currency->addItems({ u"USD"_q, u"Gram"_q, u"Stars"_q });
-	connect(_currency, &QComboBox::currentIndexChanged, this, [=](int index) {
+	top->addWidget(Label(tr::lng_cg_total(tr::now)), 1);
+	_currency = new QTabBar();
+	_currency->setDrawBase(false);
+	_currency->setObjectName(u"currency"_q);
+	_currency->addTab(u"USD"_q);
+	_currency->addTab(u"Gram"_q);
+	_currency->addTab(u"Stars"_q);
+	connect(_currency, &QTabBar::currentChanged, this, [=](int index) {
 		if (_moving || !_session) return;
 		_session->currency = Model::Currency(index);
 		if (index == 1) _session->refreshRate();
@@ -137,8 +183,26 @@ void Manager::setup() {
 		refresh();
 	});
 	top->addWidget(_currency);
+	const auto valuation = new QHBoxLayout();
+	summary->addLayout(valuation);
+	_total = Heading({});
+	_total->setObjectName(u"balance"_q);
+	valuation->addWidget(_total, 1);
 	_coverage = Label({});
-	summary->addWidget(_coverage);
+	valuation->addWidget(_coverage);
+	const auto counts = new QHBoxLayout();
+	assets->addLayout(counts);
+	const auto categories = QStringList{ tr::lng_cg_gifts(tr::now),
+		tr::lng_cg_handles(tr::now), tr::lng_cg_numbers(tr::now) };
+	for (auto i = 0; i != 3; ++i) {
+		const auto cell = Card(counts);
+		cell->parentWidget()->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+		cell->setSpacing(0);
+		cell->addWidget(Label(categories[i]));
+		_counts[i] = Heading({});
+		cell->addWidget(_counts[i]);
+		counts->setStretch(i, 1);
+	}
 	_status = Label({});
 	summary->addWidget(_status);
 	_filter = new QLineEdit();
@@ -147,6 +211,7 @@ void Manager::setup() {
 	connect(_filter, &QLineEdit::textChanged, this, [=] { refresh(); });
 	assets->addWidget(_filter);
 	_portfolio = new QListWidget();
+	_portfolio->setIconSize(QSize(36, 36));
 	connect(_portfolio, &QListWidget::itemClicked, this, [=] {
 		showAsset(Current(_portfolio));
 	});
@@ -155,29 +220,41 @@ void Manager::setup() {
 	});
 	assets->addWidget(_portfolio, 1);
 	_empty = Label({});
-	_empty->setAlignment(Qt::AlignCenter);
-	_empty->setObjectName(u"hint"_q);
 	assets->addWidget(_empty);
-	_space = new QWidget();
-	assets->addWidget(_space, 1);
+	const auto lookup = [&](QVBoxLayout *parent) {
+		const auto row = new QHBoxLayout();
+		parent->addLayout(row);
+		const auto slug = new QLineEdit();
+		slug->setPlaceholderText(tr::lng_cg_slug(tr::now));
+		row->addWidget(slug, 1);
+		const auto invalid = Label(tr::lng_cg_invalid_slug(tr::now));
+		parent->addWidget(invalid);
+		invalid->hide();
+		connect(slug, &QLineEdit::textChanged, invalid, &QWidget::hide);
+		const auto open = button(tr::lng_cg_open(tr::now), [=] {
+			showAsset(LookupKey(slug->text()));
+			invalid->setVisible(_selected.isEmpty());
+		});
+		open->setObjectName(u"primary"_q);
+		row->addWidget(open);
+		connect(slug, &QLineEdit::returnPressed, open, &QPushButton::click);
+	};
+	const auto search = Card(assets);
+	search->parentWidget()->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	_explore = new QWidget();
+	const auto introSearch = new QVBoxLayout(_explore);
+	introSearch->setContentsMargins(0, 0, 0, 0);
+	introSearch->addWidget(Heading(tr::lng_cg_explore(tr::now)));
+	introSearch->addWidget(Label(tr::lng_cg_hint(tr::now)));
+	search->addWidget(_explore);
+	lookup(search);
+	const auto wallets = Card(assets);
+	_walletCard = wallets->parentWidget();
+	wallets->addWidget(Heading(tr::lng_cg_wallets(tr::now)));
+	wallets->addWidget(Label(tr::lng_cg_wallet_hint(tr::now)));
 	_addWallet = button(tr::lng_cg_add(tr::now), addWallet);
-	assets->addWidget(_addWallet);
-	const auto lookup = new QHBoxLayout();
-	assets->addLayout(lookup);
-	const auto slug = new QLineEdit();
-	slug->setPlaceholderText(tr::lng_cg_slug(tr::now));
-	lookup->addWidget(slug, 1);
-	const auto invalid = Label(tr::lng_cg_invalid_slug(tr::now));
-	assets->addWidget(invalid);
-	invalid->hide();
-	connect(slug, &QLineEdit::textChanged, invalid, &QWidget::hide);
-	const auto open = button(tr::lng_cg_open(tr::now), [=] {
-		const auto text = slug->text().trimmed();
-		showAsset(text.isEmpty() ? Current(_portfolio) : text);
-		invalid->setVisible(_selected.isEmpty());
-	});
-	lookup->addWidget(open);
-	connect(slug, &QLineEdit::returnPressed, open, &QPushButton::click);
+	wallets->addWidget(_addWallet);
+
 	const auto actions = new QHBoxLayout();
 	assets->addLayout(actions);
 	_scan = button(tr::lng_cg_scan(tr::now), [=] { startScan(); });
@@ -186,7 +263,6 @@ void Manager::setup() {
 	_refresh = button(tr::lng_cg_refresh(tr::now), [=] {
 		if (_session) _session->begin(false);
 	});
-	_refresh->setObjectName(u"primary"_q);
 	actions->addWidget(_refresh);
 
 	const auto watch = tab(tr::lng_cg_watchlist(tr::now));
@@ -194,12 +270,7 @@ void Manager::setup() {
 	following->addWidget(Heading(tr::lng_cg_watchlist(tr::now)));
 	_noRules = Label(tr::lng_cg_no_rules(tr::now));
 	following->addWidget(_noRules);
-	const auto find = button(tr::lng_cg_find(tr::now), [=] {
-		_tabs->setCurrentIndex(0);
-		slug->setFocus();
-	});
-	find->setObjectName(u"primary"_q);
-	following->addWidget(find);
+	lookup(following);
 	_rules = new QListWidget();
 	connect(_rules, &QListWidget::itemActivated, this, [=] {
 		showAsset(Current(_rules).section(':', 0, 0));
@@ -304,13 +375,25 @@ void Manager::setup() {
 
 	const auto page = new QWidget();
 	const auto passport = new QVBoxLayout(page);
-	passport->addWidget(button(tr::lng_cg_back(tr::now), [=] {
+	passport->setSpacing(5);
+	const auto toolbar = new QHBoxLayout();
+	passport->addLayout(toolbar);
+	toolbar->addWidget(button(tr::lng_cg_back(tr::now), [=] {
 		_selected.clear();
 		_stack->setCurrentIndex(2);
 		_tabs->setCurrentIndex(_back);
 	}));
+	toolbar->addWidget(button(tr::lng_cg_refresh(tr::now), [=] {
+		if (_session) _session->request(_selected);
+	}));
+	const auto identity = new QHBoxLayout();
+	passport->addLayout(identity);
+	_preview = new QLabel();
+	identity->addWidget(_preview);
 	_title = Heading({});
-	passport->addWidget(_title);
+	identity->addWidget(_title, 1);
+	_attributes = Label({});
+	passport->addWidget(_attributes);
 	_metrics = new QWidget();
 	const auto grid = new QGridLayout(_metrics);
 	grid->setContentsMargins(0, 0, 0, 0);
@@ -328,9 +411,6 @@ void Manager::setup() {
 	passport->addWidget(_metrics);
 	_details = Label({});
 	passport->addWidget(_details);
-	passport->addWidget(button(tr::lng_cg_refresh(tr::now), [=] {
-		if (_session) _session->request(_selected);
-	}));
 	passport->addWidget(button(tr::lng_cg_market(tr::now), [=] {
 		const auto path = _selected.startsWith('@')
 			? u"username/"_q + _selected.mid(1)
@@ -387,9 +467,17 @@ void Manager::showAsset(QString key) {
 	if (!_selected.isEmpty() && _selected == key) return;
 	_back = _tabs->currentIndex();
 	_selected = key;
+	_session->previewKey = key;
 	_stack->setCurrentIndex(3);
 	renderPassport();
 	_session->request(key);
+}
+
+void Manager::updatePreview() {
+	auto asset = _session->assets.value(_selected.toLower());
+	if (asset.thumbnail.isNull()) asset = _session->inspected.value(_selected);
+	asset.key = _selected;
+	_preview->setPixmap(AssetIcon(asset, 48, devicePixelRatioF()));
 }
 
 void Manager::refresh() {
@@ -402,15 +490,16 @@ void Manager::refresh() {
 	const auto position = _portfolio->verticalScrollBar()->value();
 	const auto asset = Current(_portfolio);
 	_portfolio->clear();
-	auto sum = int64(0);
-	auto priced = 0;
+	auto summary = Model::PortfolioSummary();
+	const auto &counts = summary.counts;
+	const auto now = QDateTime::currentSecsSinceEpoch();
 	for (const auto &item : s.assets) {
 		const auto origin = item.wallet ? tr::lng_cg_wallet(tr::now)
 			: item.hosted ? tr::lng_cg_hosted(tr::now) : tr::lng_cg_profile(tr::now);
 		const auto description = item.key + u"  "_q + item.model + u"  "_q + item.backdrop;
 		const auto cached = s.quotes.value(item.key).toObject();
 		const auto recent = Model::Classify(cached.value(u"time"_q).toInteger(),
-			QDateTime::currentSecsSinceEpoch());
+			now);
 		const auto useQuote = recent != Model::Freshness::Expired
 			&& cached.value(u"unit"_q).toString() == u"USD"_q;
 		const auto stale = useQuote && (recent == Model::Freshness::Stale
@@ -418,17 +507,23 @@ void Manager::refresh() {
 		const auto cents = useQuote
 			? int64(cached.value(u"value"_q).toInteger(item.cents))
 			: item.cents;
-		if (cents >= 0 && cents <= std::numeric_limits<int64>::max() - sum) {
-			sum += cents;
-			++priced;
-		}
+		summary.add(item.key.startsWith('@'), item.key.startsWith('+'), cents, stale);
 		if (!description.contains(_filter->text(), Qt::CaseInsensitive)) continue;
 		Row(_portfolio, item.key, description + u"\n"_q + origin
 			+ u"  "_q + s.price(cents, u"USD"_q)
 			+ (stale ? u" · "_q + tr::lng_cg_stale(tr::now) : QString()), asset);
-		if (!item.thumbnail.isNull()) {
-			_portfolio->item(_portfolio->count() - 1)->setIcon(
-				QIcon(QPixmap::fromImage(item.thumbnail)));
+		const auto ratio = devicePixelRatioF();
+		const auto iconKey = QString::number(ratio) + u":"_q
+			+ QString::number(item.key.size()) + u":"_q
+			+ (item.thumbnail.isNull() ? u"letter:"_q + item.key.left(1)
+				: QString::number(item.thumbnail.cacheKey()));
+		const auto row = _portfolio->item(_portfolio->count() - 1);
+		if (const auto icon = _assetIcons.object(iconKey)) {
+			row->setIcon(*icon);
+		} else {
+			const auto created = QIcon(AssetIcon(item, 36, ratio));
+			row->setIcon(created);
+			_assetIcons.insert(iconKey, new QIcon(created));
 		}
 	}
 	_portfolio->verticalScrollBar()->setValue(position);
@@ -436,11 +531,15 @@ void Manager::refresh() {
 	const auto failed = s.failed || !s.walletErrors.isEmpty();
 	const auto empty = s.assets.isEmpty();
 	const auto prompt = !s.profileEnabled && s.wallets.isEmpty();
-	_total->setText(empty ? tr::lng_cg_welcome(tr::now)
-		: s.price(priced ? sum : -1, u"USD"_q));
-	_coverage->setVisible(!empty);
-	_coverage->setText(tr::lng_cg_total(tr::now) + u"  %1 / %2"_q.arg(priced).arg(s.assets.size()));
+	const auto unknown = empty && (busy || failed || prompt);
+	_total->setText(s.price(summary.estimate(), u"USD"_q));
+	_coverage->setVisible(counts[0] > 0);
+	_coverage->setText(tr::lng_cg_priced(tr::now) + u"  %1 / %2"_q.arg(summary.priced).arg(counts[0]));
+	for (auto i = 0; i != 3; ++i) {
+		_counts[i]->setText(unknown ? u"—"_q : QString::number(counts[i]));
+	}
 	auto status = QStringList();
+	if (summary.saved) status << tr::lng_cg_stale(tr::now);
 	if (busy) status << tr::lng_cg_loading(tr::now);
 	if (failed) status << tr::lng_cg_failed(tr::now);
 	if (s.rateStale && _currency->currentIndex() == 1) status << tr::lng_cg_rate(tr::now);
@@ -448,7 +547,7 @@ void Manager::refresh() {
 	_status->setVisible(!status.isEmpty());
 	_filter->setVisible(!empty || !_filter->text().isEmpty());
 	_portfolio->setVisible(_portfolio->count() > 0);
-	_space->setVisible(!_portfolio->count());
+	_explore->setVisible(empty);
 	_empty->setVisible(!_portfolio->count() && (!empty || (!busy && !failed)));
 	_empty->setText(!empty ? tr::lng_cg_no_match(tr::now)
 		: busy || failed ? QString()
@@ -457,7 +556,7 @@ void Manager::refresh() {
 	_scan->setEnabled(!s.loading);
 	_refresh->setVisible(!s.wallets.isEmpty() || s.profileEnabled);
 	_refresh->setEnabled(!busy);
-	_addWallet->setVisible(empty && !busy);
+	_walletCard->setVisible(empty && !busy);
 	_wallets->setVisible(!s.wallets.isEmpty());
 	_removeWallet->setVisible(!s.wallets.isEmpty());
 	_rules->setVisible(!s.rules.isEmpty());

@@ -175,9 +175,13 @@ void Session::page(QString offset) {
 	}).handleFloodErrors().send();
 }
 
-void Session::inspect(const Data::UniqueGift &gift) {
+void Session::rememberPreview(const Data::UniqueGift &gift) {
 	inspected.clear();
 	inspected.insert(gift.slug, FromGift(gift));
+}
+
+void Session::inspect(const Data::UniqueGift &gift) {
+	rememberPreview(gift);
 	request(gift.slug);
 }
 
