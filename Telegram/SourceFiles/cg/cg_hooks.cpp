@@ -23,6 +23,10 @@ bool PassAccessGate() {
 	return Access::Unlock();
 }
 
+void ReopenCompanion() {
+	if (GlobalManager) GlobalManager->reopen();
+}
+
 void Toggle() {
 	if (GlobalManager) GlobalManager->toggle();
 }

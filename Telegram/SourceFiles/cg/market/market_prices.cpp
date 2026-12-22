@@ -148,14 +148,19 @@ void Session::verifyGift(const QString &key) {
 					item.backdrop = gift->unique->backdrop.name;
 					const auto value = gift->unique->value;
 					if (value && value->valuePriceUsd > 0) item.cents = value->valuePriceUsd;
-					_nfts[item.owner].push_back(item);
+					_verified[item.owner].push_back(item);
 				}
 			}
 		}
+		for (const auto &item : candidates) completeWallet(item.owner);
 		rebuild();
 		finish();
 	}).fail([=](const MTP::Error &error) {
-		for (const auto &item : _candidates.take(key)) walletErrors.insert(item.owner);
+		for (const auto &item : _candidates.take(key)) {
+			walletErrors.insert(item.owner);
+			completeWallet(item.owner);
+		}
+		rebuild();
 		const auto type = error.type();
 		finish(MTP::IsFloodError(error) ? type.mid(type.lastIndexOf('_') + 1).toInt() : 1);
 	}).handleFloodErrors().send();

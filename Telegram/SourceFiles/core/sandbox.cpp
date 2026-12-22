@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/sandbox.h"
 
+#include "cg/cg_hooks.h" // CG
+
 #include "base/platform/base_platform_info.h"
 #include "base/platform/base_platform_process.h"
 #include "platform/platform_specific.h"
@@ -611,6 +613,7 @@ void Sandbox::readClients() {
 					}
 					const auto processId = QApplication::applicationPid();
 					const auto windowId = execExternal(cmd.mid(4));
+					if (cmd == u"CMD:show"_q) Cg::ReopenCompanion(); // CG
 					const auto response = u"RES:%1_%2;"_q.arg(processId).arg(windowId).toLatin1();
 					socket->write(response.data(), response.size());
 				} else if (cmd.startsWith(u"XDG_ACTIVATION_TOKEN:"_q)) {

@@ -13,6 +13,7 @@ namespace Data { struct UniqueGift; }
 namespace Cg {
 
 void Toggle();
+void ReopenCompanion();
 void UniqueGiftShown(Main::Session *session, const Data::UniqueGift &gift);
 
 [[nodiscard]] bool PassAccessGate();

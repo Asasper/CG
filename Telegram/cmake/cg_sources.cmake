@@ -10,6 +10,7 @@ PRIVATE
     cg/companion/companion_navigation.cpp
     cg/companion/companion_window.cpp
     cg/companion/companion_window.h
+    cg/companion/companion_visibility.h
     cg/market/market_prices.cpp
     cg/model/model.h
     cg/passport/passport_screen.cpp

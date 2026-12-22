@@ -59,6 +59,9 @@ public:
 
 	bool profileEnabled = false;
 	bool onboarded = false;
+	[[nodiscard]] bool walletsLoading() const {
+		return !_loadingWallets.isEmpty() || !_candidates.isEmpty();
+	}
 	bool loading = false;
 	bool failed = false;
 	bool rateStale = true;
@@ -88,6 +91,7 @@ private:
 	void walletPage(QString raw, int offset, int generation);
 	void flush();
 	void persistState();
+	void completeWallet(const QString &raw);
 	void verifyGift(const QString &key);
 
 	const not_null<Main::Session*> _account;
@@ -96,10 +100,13 @@ private:
 	QList<Asset> _profile;
 	QMap<QString, QList<Asset>> _nfts;
 	QMap<QString, QList<Asset>> _incoming;
+	QMap<QString, QList<Asset>> _verified;
+	QMap<QString, int> _remaining;
 	QMap<QString, QList<Asset>> _candidates;
 	QQueue<QString> _queue;
 	QSet<QString> _pending;
 	QSet<QString> _offsets;
+	QSet<QString> _loadingWallets;
 	QTimer _pause;
 	QTimer _check;
 	QTimer _flush;
@@ -108,7 +115,7 @@ private:
 	int64 _retryAt = 0;
 	bool _busy = false;
 	QNetworkAccessManager _network;
-	QList<Asset> _previous;
+	QList<Asset> _scanning;
 	int64 _resume = 0;
 	MTP::Sender _api;
 

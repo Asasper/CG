@@ -134,6 +134,7 @@ bool Session::addWallet(QString address, QString label) {
 }
 
 void Session::removeWallet(const QString &raw) {
+	if (!wallets.contains(raw)) return;
 	wallets.remove(raw);
 	_nfts.remove(raw);
 	walletErrors.remove(raw);
@@ -156,16 +157,31 @@ void Session::refreshWallets() {
 	}
 	_queue.swap(retained);
 	_incoming.clear();
+	_verified.clear();
+	_remaining.clear();
+	_loadingWallets.clear();
 	for (const auto &raw : wallets.keys()) walletPage(raw, 0, _generation);
+	_repaint();
+}
+
+void Session::completeWallet(const QString &raw) {
+	if (!_remaining.contains(raw) || --_remaining[raw] > 0) return;
+	_remaining.remove(raw);
+	const auto verified = _verified.take(raw);
+	if (wallets.contains(raw) && !walletErrors.contains(raw)) {
+		_nfts[raw] = verified;
+	}
 }
 
 void Session::walletPage(QString raw, int offset, int generation) {
 	if (generation != _generation || !wallets.contains(raw)) return;
+	_loadingWallets.insert(raw);
 	fetch(u"accounts/"_q + raw + u"/nfts?limit=50&offset="_q
 		+ QString::number(offset), [=](QJsonObject result) {
 		if (generation != _generation || !wallets.contains(raw)) return;
 		const auto items = result.value(u"nft_items"_q);
 		if (!items.isArray() || offset >= 5000) {
+			_loadingWallets.remove(raw);
 			walletErrors.insert(raw);
 			_incoming.remove(raw);
 			_repaint();
@@ -180,12 +196,15 @@ void Session::walletPage(QString raw, int offset, int generation) {
 				walletPage(raw, offset + 50, generation);
 			});
 		} else {
+			_loadingWallets.remove(raw);
 			walletErrors.remove(raw);
-			_nfts[raw].clear();
+			// Publish a wallet snapshot only after all of its gifts have been checked.
+			_remaining[raw] = 1;
 			for (const auto &item : _incoming.take(raw)) {
 				if (item.key.startsWith('@') || item.key.startsWith('+')) {
-					_nfts[raw].push_back(item);
+					_verified[raw].push_back(item);
 				} else {
+					++_remaining[raw];
 					_candidates[item.key].push_back(item);
 					const auto id = u"#"_q + item.key;
 					if (!_pending.contains(id)) {
@@ -194,6 +213,7 @@ void Session::walletPage(QString raw, int offset, int generation) {
 					}
 				}
 			}
+			completeWallet(raw);
 			pump();
 			rebuild();
 		}

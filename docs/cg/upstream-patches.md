@@ -22,6 +22,7 @@ Every CG change to a file that comes from Telegram Desktop is listed here, so a 
 | File | Change | Why |
 |---|---|---|
 | `Telegram/CMakeLists.txt` | `include(cmake/cg_sources.cmake) # CG` after the main source list | CG sources and `CG_VERSION` |
+| `Telegram/SourceFiles/core/sandbox.cpp` | Notify `Cg::ReopenCompanion()` on an external `CMD:show` | Restore a temporarily dismissed companion on relaunch |
 | `Telegram/SourceFiles/core/application.cpp` | `#include "cg/cg_hooks.h"`; `Cg::PassAccessGate()` in `Application::run()` before windows; `Cg::Start()` after `finishFirstShow()`; `Cg::Finish()` first in `~Application()` | access gate and update checker |
 | `Telegram/Resources/langs/lang.strings` | `lng_cg_*` keys before `// Keys finished` | CG UI strings |
 

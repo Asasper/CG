@@ -35,7 +35,10 @@ void Manager::renderPassport() {
 	_watch->setVisible(gift);
 	_watch->setEnabled(!expired && (_rule->currentIndex() >= 2
 		|| _model->isChecked() || unit == u"USD"_q));
-	auto rows = QStringList{ _selected };
+	_title->setText(_selected);
+	_metrics->setVisible(gift && !expired);
+	_note->setVisible(gift);
+	auto rows = QStringList();
 	const auto asset = s.assets.value(_selected.toLower(), s.inspected.value(_selected));
 	if (!asset.owner.isEmpty()) rows << asset.owner;
 	if (s.errors.contains(_selected)) rows << tr::lng_cg_failed(tr::now);
@@ -50,24 +53,28 @@ void Manager::renderPassport() {
 			? tr::lng_cg_expired(tr::now) : tr::lng_cg_loading(tr::now));
 	} else {
 		rows << (stale ? tr::lng_cg_stale(tr::now) : tr::lng_cg_time(tr::now))
-			+ u"  "_q + QDateTime::fromSecsSinceEpoch(when).toString(Qt::ISODate);
+			+ u"  "_q + QDateTime::fromSecsSinceEpoch(when).toString(u"dd MMM yyyy, HH:mm"_q);
 		const auto line = [&](QString label, QString key) {
 			rows << label + u"  "_q + s.price(quote.value(key).toInteger(-1), unit);
 		};
-		line(tr::lng_cg_value(tr::now), u"value"_q);
-		line(tr::lng_cg_floor(tr::now), u"floor"_q);
-		line(tr::lng_cg_average(tr::now), u"average"_q);
-		line(tr::lng_cg_last(tr::now), u"last"_q);
-		if (quote.value(u"fragment"_q).toBool()) rows.last() += u" · Fragment"_q;
+		const auto fields = QStringList{ u"value"_q, u"floor"_q, u"average"_q, u"last"_q };
+		for (auto i = 0; i != 4; ++i) {
+			_prices[i]->setText(s.price(quote.value(fields[i]).toInteger(-1), unit));
+		}
+		if (quote.value(u"fragment"_q).toBool()) {
+			rows << tr::lng_cg_last(tr::now) + u" · Fragment"_q;
+		}
 		line(tr::lng_cg_initial(tr::now), u"initial"_q);
-		rows.last() += u" · %1 ★"_q.arg(quote.value(u"stars"_q).toInteger());
+		const auto stars = quote.value(u"stars"_q).toInteger(-1);
+		if (stars > 0) rows.last() += u" · %1 ★"_q.arg(stars);
 		const auto count = [&](QString label, QString key) {
 			if (quote.contains(key)) rows << label + u"  "_q + QString::number(
 				quote.value(key).toInteger());
 		};
 		count(tr::lng_cg_count(tr::now), u"count"_q);
 		count(tr::lng_cg_external(tr::now), u"external"_q);
-		rows << quote.value(u"model"_q).toString(asset.model);
+		const auto name = quote.value(u"model"_q).toString(asset.model);
+		if (!name.isEmpty()) rows << name;
 		count(tr::lng_cg_model(tr::now), u"modelFloor"_q);
 		if (s.rateStale && s.currency == Model::Currency::Nanogram) {
 			rows << tr::lng_cg_rate(tr::now);

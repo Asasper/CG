@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "cg/companion/companion_geometry.h"
+#include "cg/companion/companion_visibility.h"
 
 #include <QtCore/QPointer>
 #include <QtWidgets/QWidget>
@@ -34,6 +35,7 @@ public:
 	Manager();
 	~Manager();
 	void toggle();
+	void reopen();
 	void follow(Main::Session *account, const Data::UniqueGift &gift);
 
 protected:
@@ -59,6 +61,22 @@ private:
 	std::unique_ptr<QWidget> _content;
 	QStackedWidget *_stack = nullptr;
 	QTabWidget *_tabs = nullptr;
+	QLabel *_total = nullptr;
+	QLabel *_coverage = nullptr;
+	QWidget *_space = nullptr;
+	QLabel *_empty = nullptr;
+	QLabel *_noRules = nullptr;
+	QLabel *_noAlerts = nullptr;
+	QLabel *_title = nullptr;
+	QLabel *_note = nullptr;
+	QWidget *_metrics = nullptr;
+	QLabel *_prices[4] = {};
+	QPushButton *_scan = nullptr;
+	QPushButton *_refresh = nullptr;
+	QPushButton *_addWallet = nullptr;
+	QPushButton *_removeWallet = nullptr;
+	QPushButton *_removeRule = nullptr;
+	QPushButton *_read = nullptr;
 	QLabel *_status = nullptr;
 	QLabel *_details = nullptr;
 	QListWidget *_portfolio = nullptr;
@@ -76,7 +94,7 @@ private:
 	QDoubleSpinBox *_threshold = nullptr;
 	QPushButton *_watch = nullptr;
 	QString _selected;
-	bool _visible = true;
+	Companion::Visibility _visibility;
 	bool _moving = false;
 	bool _minimized = false;
 	int _badge = 0;

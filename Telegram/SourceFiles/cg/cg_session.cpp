@@ -107,25 +107,24 @@ void Session::begin(bool profile) {
 		_account->local().writePref<QByteArray>("cg_onboarded", QByteArray("1"));
 	}
 	if (profileEnabled) scan();
-	refreshWallets();
+	if (!walletsLoading()) refreshWallets();
 }
 
 void Session::scan() {
 	if (loading || !onboarded) return;
 	loading = true;
 	failed = false;
-	_previous = _profile;
+	_scanning.clear();
 	_offsets.clear();
-	_profile.clear();
 	const auto user = _account->user();
 	for (const auto &name : user->usernames()) {
 		if (name != user->editableUsername()) {
-			_profile.push_back(Asset{ u"@"_q + name.toLower() });
+			_scanning.push_back(Asset{ u"@"_q + name.toLower() });
 		}
 	}
 	const auto phone = user->phone();
 	if (phone.startsWith(u"888"_q)) {
-		_profile.push_back(Asset{ u"+"_q + phone });
+		_scanning.push_back(Asset{ u"+"_q + phone });
 	}
 	rebuild();
 	_queue.insert(_busy ? 1 : 0, u"!"_q);
@@ -152,7 +151,7 @@ void Session::page(QString offset) {
 		for (const auto &entry : data.vgifts().v) {
 			const auto saved = Api::FromTL(peer, entry);
 			if (saved && saved->info.unique) {
-				_profile.push_back(FromGift(*saved->info.unique));
+				_scanning.push_back(FromGift(*saved->info.unique));
 			}
 		}
 		const auto next = qs(data.vnext_offset().value_or_empty());
@@ -161,15 +160,15 @@ void Session::page(QString offset) {
 		if (loading) {
 			_queue.insert(1, u"!"_q + next);
 		} else {
-			_previous.clear();
+			if (!failed) _profile.swap(_scanning);
+			_scanning.clear();
 		}
 		rebuild();
 		finish();
 	}).fail([=](const MTP::Error &error) {
 		loading = false;
 		failed = true;
-		if (!_previous.isEmpty()) _profile.swap(_previous);
-		_previous.clear();
+		_scanning.clear();
 		rebuild();
 		const auto type = error.type();
 		finish(MTP::IsFloodError(error) ? type.mid(type.lastIndexOf('_') + 1).toInt() : 1);

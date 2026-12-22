@@ -52,7 +52,8 @@ Manager::Manager() {
 		Core::App().settings().readPref<QByteArray>("cg_companion_placement")).object();
 	restoreGeometry(QByteArray::fromBase64(
 		prefs.value(u"geometry"_q).toString().toLatin1()));
-	_visible = prefs.value(u"visible"_q).toBool(true);
+	// The previous visible flag also recorded accidental title-bar closes.
+	_visibility.enabled = prefs.value(u"enabled"_q).toBool(true);
 	_moving = true;
 	_side->setCurrentIndex(std::clamp(prefs.value(u"side"_q).toInt(2), 0, 2));
 	_follow->setChecked(prefs.value(u"follow"_q).toBool(true));
@@ -141,7 +142,7 @@ void Manager::save() {
 	if (_moving) return;
 	auto prefs = QJsonObject();
 	prefs[u"geometry"_q] = QString::fromLatin1(saveGeometry().toBase64());
-	prefs[u"visible"_q] = _visible;
+	prefs[u"enabled"_q] = _visibility.enabled;
 	prefs[u"side"_q] = _side->currentIndex();
 	prefs[u"follow"_q] = _follow->isChecked();
 	prefs[u"currency"_q] = _currency->currentIndex();
@@ -150,14 +151,25 @@ void Manager::save() {
 }
 
 void Manager::toggle() {
-	_visible = !_visible;
-	sync();
+	if (isMinimized() && _visibility.enabled) {
+		reopen();
+		return;
+	}
+	_visibility.toggle();
+	reopen();
 	save();
+}
+
+void Manager::reopen() {
+	_visibility.dismissed = false;
+	if (isMinimized()) _minimized = true;
+	sync();
+	if (isVisible() && !isMinimized()) raise();
 }
 
 void Manager::closeEvent(QCloseEvent *event) {
 	event->ignore();
-	_visible = false;
+	_visibility.dismissed = true;
 	hide();
 	save();
 }
@@ -175,6 +187,8 @@ bool Manager::eventFilter(QObject *object, QEvent *event) {
 		switch (event->type()) {
 		case QEvent::Hide: hide(); break;
 		case QEvent::Show:
+			_visibility.dismissed = false;
+			[[fallthrough]];
 		case QEvent::WindowStateChange:
 		case QEvent::Move:
 		case QEvent::Resize:
@@ -194,7 +208,7 @@ void Manager::sync() {
 		_main = window;
 		if (_main) _main->installEventFilter(this);
 	}
-	if (Locked() || !_visible || !_main || !_main->isVisible()) {
+	if (!_visibility.visible(Locked(), _main && _main->isVisible())) {
 		hide();
 		return;
 	}
@@ -215,6 +229,45 @@ void Manager::sync() {
 }
 
 void Manager::updateTheme() {
+	const auto dark = st::windowBg->c.lightness() < 128;
+	const auto theme = dark ? 1 : 2;
+	if (_content->property("cgTheme").toInt() == theme) return;
+	_content->setProperty("cgTheme", theme);
+	const auto sheet = uR"(
+		QWidget { color: %1; font-family: "Segoe UI"; font-size: 13px; }
+		#panel, QScrollArea, QScrollArea > QWidget > QWidget { background: %2; }
+		QScrollArea, QTabWidget::pane { border: none; }
+		QFrame#card { background: %3; border: 1px solid %4; border-radius: 14px; }
+		QLabel { color: %5; background: transparent; padding: 2px; }
+		QLabel#hint { background: %3; padding: 18px; border-radius: 12px; }
+		QLabel#heading { font-size: 18px; font-weight: 700; color: %1; }
+		QTabBar::tab { background: %3; padding: 9px 12px; margin-right: 3px;
+			color: %5; border-radius: 9px; font-weight: 600; }
+		QTabBar::tab:selected { background: %6; color: %7; }
+		QPushButton, QLineEdit, QComboBox, QDoubleSpinBox {
+			min-height: 32px; padding: 0 10px; background: %8;
+			border: 1px solid %4; border-radius: 9px; }
+		QPushButton { font-weight: 600; }
+		QPushButton:hover, QTabBar::tab:hover, QListWidget::item:hover { background: %4; }
+		QPushButton#primary { background: %9; color: #04251e; border-color: %9; }
+		QPushButton#primary:hover { background: #45d9ae; }
+		QPushButton:pressed, QPushButton#primary:pressed { background: #10ad88; }
+		QPushButton:disabled, QPushButton#primary:disabled { background: %3; color: %5; border-color: %4; }
+		QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QPushButton:focus {
+			border: 1px solid %7; }
+		QListWidget { background: transparent; border: none; }
+		QListWidget::item { background: %3; padding: 9px; margin: 2px 0; border-radius: 9px; }
+		QListWidget::item:selected { background: %6; color: %7; }
+		QCheckBox { spacing: 8px; padding: 4px; }
+		QScrollBar:vertical { width: 7px; background: transparent; }
+		QScrollBar::handle:vertical { background: %4; min-height: 22px; border-radius: 3px; }
+		QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+	)"_q;
+	_content->setStyleSheet(dark
+		? sheet.arg(u"#eef4fa"_q, u"#0d1118"_q, u"#141d28"_q, u"#2a3848"_q,
+			u"#aebfd2"_q, u"#103831"_q, u"#54e4b7"_q, u"#1b2634"_q, u"#19c89c"_q)
+		: sheet.arg(u"#122335"_q, u"#eff3f7"_q, u"#ffffff"_q, u"#d3dee8"_q,
+			u"#486078"_q, u"#ccf3e7"_q, u"#00644f"_q, u"#f4f7fa"_q, u"#19c89c"_q));
 	auto colors = palette();
 	for (auto role : { QPalette::Window, QPalette::Button, QPalette::Base }) {
 		colors.setColor(role, st::windowBg->c);

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "../model/model.h"
 #include "../companion/companion_geometry.h"
+#include "../companion/companion_visibility.h"
 
 #include <cstdio>
 #include <string_view>
@@ -19,6 +20,19 @@ int main() {
 	using namespace Cg::Model;
 	using namespace Cg::Companion;
 	using namespace std::literals;
+	auto panel = Visibility();
+	CHECK(panel.visible(false, true));
+	panel.dismissed = true;
+	CHECK(!panel.visible(false, true));
+	CHECK(Visibility{ panel.enabled }.visible(false, true));
+	panel.toggle();
+	CHECK(panel.visible(false, true));
+	panel.toggle();
+	CHECK(!Visibility{ panel.enabled }.visible(false, true));
+	panel.toggle();
+	CHECK(!panel.visible(true, true));
+	CHECK(!panel.visible(false, false));
+	CHECK(panel.visible(false, true));
 	const auto mainRect = Rect{ 0, 0, 500, 600 };
 	const auto monitors = [](Rect r) {
 		return (r.x >= -400 && r.x + r.width <= 0)
