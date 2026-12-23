@@ -68,6 +68,8 @@ private:
 	QTabWidget *_tabs = nullptr;
 	QPushButton *_historyButton = nullptr;
 	QTabBar *_period = nullptr;
+	QLabel *_weekChange = nullptr;
+	QLabel *_periodChange = nullptr;
 	QLabel *_historyValue = nullptr;
 	QLabel *_historyHint = nullptr;
 	QListWidget *_observations = nullptr;

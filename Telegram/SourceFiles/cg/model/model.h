@@ -47,6 +47,20 @@ struct PortfolioPoint {
 	int gifts = 0;
 };
 
+struct ValueChange {
+	PortfolioPoint first;
+	PortfolioPoint last;
+
+	Amount difference() const {
+		return last.cents - first.cents;
+	}
+
+	std::optional<double> percent() const {
+		if (!first.cents || first.gifts != last.gifts) return std::nullopt;
+		return 100. * difference() / first.cents;
+	}
+};
+
 class ValueHistory {
 public:
 	static constexpr auto Window = 30 * 86400;
@@ -71,6 +85,22 @@ public:
 	bool record(const PortfolioSummary &summary, Amount now) {
 		if (summary.saved || summary.priced != summary.counts[0]) return false;
 		return append({ now, summary.estimate(), summary.priced }, now);
+	}
+
+	// Require observations within one hour of both window boundaries.
+	std::optional<ValueChange> change(Amount now, int days) const {
+		if (_points.empty() || (days != 1 && days != 7 && days != 30)) {
+			return std::nullopt;
+		}
+		const auto start = now - days * 86400;
+		const auto first = std::lower_bound(_points.begin(), _points.end(), start,
+			[](PortfolioPoint entry, Amount cutoff) { return entry.time < cutoff; });
+		const auto &last = _points.back();
+		if (first == _points.end() || first->time > start + 3600
+			|| last.time > now || last.time < now - 3600) {
+			return std::nullopt;
+		}
+		return ValueChange{ *first, last };
 	}
 
 	const std::vector<PortfolioPoint> &points() const {

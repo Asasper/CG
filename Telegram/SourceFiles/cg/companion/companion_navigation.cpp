@@ -55,6 +55,36 @@ QVBoxLayout *Card(QLayout *parent) {
 	return new QVBoxLayout(card);
 }
 
+QString Dollars(Model::Amount cents) {
+	return u"$%1.%2"_q.arg(qint64(cents / 100)).arg(int(cents % 100), 2, 10, QChar('0'));
+}
+
+void StyleChange(QLabel *label, Model::Amount delta) {
+	const auto positive = (delta > 0);
+	const auto dark = label->palette().color(QPalette::Window).lightness() < 128;
+	const auto color = positive
+		? (dark ? u"#43ddb0"_q : u"#00644f"_q)
+		: (dark ? u"#ff9b91"_q : u"#a02c24"_q);
+	const auto style = delta
+		? u"QLabel { color: %1; font-weight: 600; }"_q.arg(color)
+		: QString();
+	if (label->styleSheet() != style) label->setStyleSheet(style);
+}
+
+QString ChangeText(const Model::ValueChange &change, const QString &period) {
+	const auto delta = change.difference();
+	const auto sign = delta < 0 ? u"−"_q : delta > 0 ? u"+"_q : QString();
+	auto text = tr::lng_cg_change(tr::now) + u" · "_q + period + u"    "_q
+		+ sign + Dollars(delta < 0 ? -delta : delta);
+	if (const auto percent = change.percent()) {
+		text += u"   "_q + sign + QString::number(std::abs(*percent), 'f', 1) + u"%"_q;
+	} else if (change.first.gifts != change.last.gifts) {
+		text += u"\n"_q + tr::lng_cg_gifts(tr::now)
+			+ u"   %1 → %2"_q.arg(change.first.gifts).arg(change.last.gifts);
+	}
+	return text;
+}
+
 class ValueChart final : public QWidget {
 public:
 	std::vector<Model::PortfolioPoint> points;
@@ -250,6 +280,9 @@ void Manager::setup() {
 	valuation->addWidget(_total, 1);
 	_coverage = Label({});
 	valuation->addWidget(_coverage);
+	_weekChange = Label({});
+	_weekChange->setToolTip(tr::lng_cg_history_note(tr::now));
+	summary->addWidget(_weekChange);
 	_historyButton = button(tr::lng_cg_history(tr::now), [=] {
 		_stack->setCurrentIndex(4);
 		renderHistory();
@@ -276,6 +309,8 @@ void Manager::setup() {
 	connect(_filter, &QLineEdit::textChanged, this, [=] { refresh(); });
 	assets->addWidget(_filter);
 	_portfolio = new QListWidget();
+	_portfolio->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+	_portfolio->setMinimumHeight(116);
 	_portfolio->setIconSize(QSize(36, 36));
 	connect(_portfolio, &QListWidget::itemClicked, this, [=] {
 		showAsset(Current(_portfolio));
@@ -542,6 +577,8 @@ void Manager::setup() {
 	header->addWidget(_period);
 	_historyValue = Heading({});
 	card->addWidget(_historyValue);
+	_periodChange = Label({});
+	card->addWidget(_periodChange);
 	_chart = new ValueChart();
 	_chart->setObjectName(u"historyPlot"_q);
 	_chart->setFixedHeight(120);
@@ -569,13 +606,16 @@ void Manager::renderHistory() {
 			chart->points.push_back(point);
 		}
 	}
-	const auto dollars = [](Model::Amount cents) {
-		return u"$%1.%2"_q.arg(qint64(cents / 100)).arg(int(cents % 100), 2, 10, QChar('0'));
-	};
+	const auto change = _session->history.change(now, days);
+	StyleChange(_periodChange, change ? change->difference() : 0);
+	_periodChange->setVisible(chart->points.size() > 1);
+	_periodChange->setText(change
+		? ChangeText(*change, _period->tabText(_period->currentIndex()))
+		: tr::lng_cg_history_gap(tr::now));
 	const auto count = chart->points.size();
 	_historyValue->setVisible(count > 0);
 	if (count) {
-		_historyValue->setText(dollars(chart->points.back().cents)
+		_historyValue->setText(Dollars(chart->points.back().cents)
 			+ u"  ·  "_q + tr::lng_cg_history_latest(tr::now));
 	}
 	_historyHint->setText(!count ? tr::lng_cg_history_intro(tr::now)
@@ -587,7 +627,7 @@ void Manager::renderHistory() {
 	for (auto i = chart->points.rbegin(); i != chart->points.rend(); ++i) {
 		const auto date = QDateTime::fromSecsSinceEpoch(i->time);
 		_observations->addItem(date.toString(u"dd MMM, HH:mm"_q)
-			+ u"    "_q + dollars(i->cents) + u"\n"_q
+			+ u"    "_q + Dollars(i->cents) + u"\n"_q
 			+ tr::lng_cg_gifts(tr::now) + u"  "_q + QString::number(i->gifts));
 	}
 	_observations->verticalScrollBar()->setValue(position);
@@ -660,6 +700,16 @@ void Manager::refresh() {
 	const auto prompt = !s.profileEnabled && s.wallets.isEmpty();
 	const auto unknown = empty && (busy || failed || prompt);
 	_total->setText(s.price(summary.estimate(), u"USD"_q));
+	const auto week = s.history.change(now, 7);
+	const auto comparable = week && !busy && !failed && !summary.saved
+		&& s.currency == Model::Currency::UsdCents
+		&& summary.priced == counts[0] && counts[0] == week->last.gifts
+		&& summary.estimate() == week->last.cents;
+	_weekChange->setVisible(comparable);
+	if (comparable) {
+		StyleChange(_weekChange, week->difference());
+		_weekChange->setText(ChangeText(*week, tr::lng_cg_history_week(tr::now)));
+	}
 	_historyButton->setVisible(counts[0] > 0
 		|| (!s.history.points().empty()
 			&& s.history.points().back().time >= now - Model::ValueHistory::Window));
