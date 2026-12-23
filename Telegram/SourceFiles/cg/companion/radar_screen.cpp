@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
+#include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QStyledItemDelegate>
 #include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
@@ -81,10 +82,172 @@ public:
 
 } // namespace
 
+class FloorChart final : public QWidget {
+public:
+	FloorChart() {
+		setMinimumHeight(155);
+	}
+
+	void setPoints(QList<RadarBook::Point> points) {
+		_points = std::move(points);
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		if (_points.isEmpty()) return;
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		const auto dark = palette().color(QPalette::Text).lightness() > 128;
+		const auto ink = dark ? QColor(174, 191, 210) : QColor(72, 96, 120);
+		const auto accent = dark ? QColor(43, 216, 173) : QColor(0, 115, 98);
+		const auto range = std::minmax_element(_points.cbegin(), _points.cend(),
+			[](const auto &a, const auto &b) { return a.stars < b.stars; });
+		const auto low = range.first->stars;
+		const auto high = range.second->stars;
+		const auto begin = _points.front().time;
+		const auto end = _points.back().time;
+		const auto box = QRectF(rect()).adjusted(6, 24, -6, -46);
+		p.setPen(QPen(dark ? QColor(48, 65, 83) : QColor(207, 220, 230), 1, Qt::DashLine));
+		for (auto i = 0; i <= 2; ++i) {
+			const auto y = box.top() + i * box.height() / 2;
+			p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y));
+		}
+		p.setPen(ink);
+		p.drawText(rect(), Qt::AlignTop | Qt::AlignLeft, QString::number(high) + u" ★"_q);
+		if (low != high) {
+			p.drawText(rect().adjusted(0, 0, 0, -21), Qt::AlignBottom | Qt::AlignLeft,
+				QString::number(low) + u" ★"_q);
+		}
+		const auto date = [](qint64 t) {
+			return QDateTime::fromSecsSinceEpoch(t).toString(u"dd MMM HH:mm"_q);
+		};
+		p.drawText(rect(), Qt::AlignBottom | Qt::AlignLeft, date(begin));
+		if (end > begin) p.drawText(rect(), Qt::AlignBottom | Qt::AlignRight, date(end));
+		auto prev = QPointF();
+		for (const auto &point : _points) {
+			const auto x = (begin == end) ? box.center().x()
+				: box.left() + box.width() * (point.time - begin) / (end - begin);
+			const auto y = (low == high) ? box.center().y()
+				: box.bottom() - box.height() * (point.stars - low) / (high - low);
+			const auto pos = QPointF(x, y);
+			p.setPen(QPen(accent, 2));
+			if (point.connected) p.drawLine(prev, pos);
+			p.setBrush(accent);
+			const auto radius = (point.time == end) ? 3.5 : 1.5;
+			p.drawEllipse(pos, radius, radius);
+			prev = pos;
+		}
+	}
+
+private:
+	QList<RadarBook::Point> _points;
+};
+
+class CollectionPanel final : public QWidget {
+public:
+	CollectionPanel() {
+		const auto body = new QVBoxLayout(this);
+		const auto top = new QHBoxLayout();
+		body->addLayout(top);
+		back = new QPushButton(tr::lng_cg_back(tr::now));
+		top->addWidget(back);
+		refresh = new QPushButton(tr::lng_cg_refresh(tr::now));
+		top->addWidget(refresh);
+		top->addStretch();
+		period = new QTabBar();
+		period->setObjectName(u"currency"_q);
+		period->setDrawBase(false);
+		period->addTab(tr::lng_cg_history_day(tr::now));
+		period->addTab(tr::lng_cg_history_week(tr::now));
+		top->addWidget(period);
+		const auto card = new QFrame();
+		card->setObjectName(u"card"_q);
+		body->addWidget(card);
+		const auto layout = new QVBoxLayout(card);
+		_title = new QLabel();
+		_title->setObjectName(u"heading"_q);
+		_title->setTextFormat(Qt::PlainText);
+		_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		layout->addWidget(_title);
+		_value = new QLabel();
+		_value->setWordWrap(true);
+		layout->addWidget(_value);
+		_chart = new FloorChart();
+		layout->addWidget(_chart);
+		_hint = new QLabel();
+		_hint->setWordWrap(true);
+		layout->addWidget(_hint);
+		body->addWidget(new QLabel(tr::lng_cg_collection_samples(tr::now)));
+		_samples = new QListWidget();
+		_samples->setSelectionMode(QAbstractItemView::NoSelection);
+		body->addWidget(_samples, 1);
+	}
+
+	void render(const RadarBook &book, bool fresh) {
+		const auto days = period->currentIndex() ? 7 : 1;
+		const auto points = book.history(id, days);
+		const auto current = book.rows.constFind(id);
+		const auto available = current != book.rows.cend();
+		if (available) name = current->title;
+		_title->setText(_title->fontMetrics().elidedText(name, Qt::ElideRight,
+			std::max(100, width() - 48)));
+		_title->setToolTip(name.toHtmlEscaped());
+		_value->setText(!available ? tr::lng_cg_collection_missing(tr::now)
+			: tr::lng_cg_collection_floor(tr::now) + u" · "_q
+				+ QString::number(current->stars) + u" ★\n"_q
+				+ QString::number(current->listings) + u" "_q
+				+ tr::lng_cg_radar_listings(tr::now) + u" · Telegram"_q);
+		if (fresh && available) {
+			if (const auto delta = book.change(id, book.baseline(days))) {
+				_value->setText(_value->text() + u"  ·  "_q
+					+ (*delta > 0 ? u"+"_q : QString())
+					+ QString::number(*delta, 'f', 2) + u"%"_q);
+			}
+		}
+		_chart->setVisible(!points.isEmpty());
+		_chart->setPoints(points);
+		_hint->setText(!available ? tr::lng_cg_collection_gap(tr::now)
+			: !fresh ? tr::lng_cg_radar_old(tr::now)
+			: points.isEmpty() ? tr::lng_cg_collection_empty(tr::now)
+			: points.size() == 1 ? tr::lng_cg_collection_single(tr::now)
+			: tr::lng_cg_collection_gap(tr::now));
+		const auto position = _samples->verticalScrollBar()->value();
+		_samples->clear();
+		for (auto i = points.crbegin(); i != points.crend(); ++i) {
+			_samples->addItem(QDateTime::fromSecsSinceEpoch(i->time)
+				.toString(u"dd MMM HH:mm:ss"_q) + u"     ·     "_q
+				+ QString::number(i->stars) + u" ★"_q);
+		}
+		_samples->verticalScrollBar()->setValue(position);
+	}
+
+	QString id;
+	QString name;
+	QPushButton *back = nullptr;
+	QPushButton *refresh = nullptr;
+	QTabBar *period = nullptr;
+
+private:
+	QLabel *_title = nullptr;
+	QLabel *_value = nullptr;
+	QLabel *_hint = nullptr;
+	FloorChart *_chart = nullptr;
+	QListWidget *_samples = nullptr;
+};
+
 void Manager::setupRadar() {
 	_radarPage = new QWidget();
 	_tabs->addTab(_radarPage, tr::lng_cg_radar(tr::now));
-	const auto body = new QVBoxLayout(_radarPage);
+	const auto outer = new QVBoxLayout(_radarPage);
+	outer->setContentsMargins(0, 0, 0, 0);
+	_radarStack = new QStackedWidget();
+	outer->addWidget(_radarStack);
+	const auto list = new QWidget();
+	_radarStack->addWidget(list);
+	_collection = new CollectionPanel();
+	_radarStack->addWidget(_collection);
+	const auto body = new QVBoxLayout(list);
 	const auto card = new QFrame();
 	card->setObjectName(u"card"_q);
 	body->addWidget(card);
@@ -126,6 +289,28 @@ void Manager::setupRadar() {
 	_radarRows = new QListWidget();
 	_radarRows->setItemDelegate(new RadarDelegate(_radarRows));
 	body->addWidget(_radarRows, 1);
+	const auto open = [=](QListWidgetItem *item) {
+		if (!_session || !item || _radarStack->currentWidget() != list) return;
+		_collection->id = item->data(Qt::UserRole).toString();
+		_collection->name = item->text();
+		_radarStack->setCurrentWidget(_collection);
+		_collection->period->setCurrentIndex(_radarPeriod->currentIndex() == 2 ? 1 : 0);
+		renderRadar();
+		_collection->back->setFocus();
+	};
+	connect(_radarRows, &QListWidget::itemClicked, _radarPage, open);
+	connect(_radarRows, &QListWidget::itemActivated, _radarPage, open);
+	connect(_collection->refresh, &QPushButton::clicked, _radarPage, [=] {
+		if (_session) _session->requestRadar();
+	});
+	connect(_collection->back, &QPushButton::clicked, _radarPage, [=] {
+		_radarStack->setCurrentWidget(list);
+		renderRadar();
+		_radarRows->setFocus();
+	});
+	connect(_collection->period, &QTabBar::currentChanged, _radarPage, [=] {
+		renderRadar();
+	});
 	connect(_tabs, &QTabWidget::currentChanged, _radarPage, [=] {
 		if (_moving || !_session || _tabs->currentWidget() != _radarPage) return;
 		_session->requestRadar();
@@ -146,6 +331,11 @@ void Manager::renderRadar() {
 	const auto now = QDateTime::currentSecsSinceEpoch();
 	const auto fresh = !s.radarFailed && book.timestamp > 0
 		&& now >= book.timestamp && now - book.timestamp < RadarBook::Fresh;
+	if (_radarStack->currentWidget() == _collection) {
+		_collection->refresh->setEnabled(!s.radarLoading && now >= s.radarRetry);
+		_collection->render(book, fresh);
+		return;
+	}
 	const auto period = _radarPeriod->currentIndex();
 	const auto since = fresh ? book.baseline(period == 0 ? 0 : period == 1 ? 1 : 7) : 0;
 	const auto date = [](qint64 time) {

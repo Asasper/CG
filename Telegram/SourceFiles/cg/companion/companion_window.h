@@ -31,6 +31,7 @@ namespace Data { struct UniqueGift; }
 
 namespace Cg {
 
+class CollectionPanel;
 class Session;
 
 class Manager final : public QWidget {
@@ -76,6 +77,8 @@ private:
 	QLabel *_historyHint = nullptr;
 	QListWidget *_observations = nullptr;
 	QWidget *_chart = nullptr;
+	CollectionPanel *_collection = nullptr;
+	QStackedWidget *_radarStack = nullptr;
 	QWidget *_radarPage = nullptr;
 	QLineEdit *_radarSearch = nullptr;
 	QTabBar *_radarPeriod = nullptr;

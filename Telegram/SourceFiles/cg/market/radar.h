@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QList>
+#include <QtCore/QSet>
 #include <QtCore/QMap>
 #include <QtCore/QString>
 #include <iterator>
@@ -44,11 +46,21 @@ public:
 		if (prices.size() != catalog.size()) return false;
 		if (!_series.isEmpty() && _series.lastKey() >= now) return false;
 		while (!_series.isEmpty() && _series.firstKey() < now - Retention) {
+			_breaks.remove(_series.firstKey());
 			_series.erase(_series.begin());
 		}
 		_previous = _series.isEmpty() ? Prices() : _series.last();
 		previousTime = _series.isEmpty() ? 0 : _series.lastKey();
 		if (previousTime / 3600 == now / 3600 && previousTime) {
+			_previousBreaks = _breaks.take(previousTime);
+			// A missing collection may be hidden by a later refresh in this hour.
+			auto gaps = QSet<QString>();
+			for (auto i = prices.cbegin(); i != prices.cend(); ++i) {
+				if (!_previous.contains(i.key()) || _previousBreaks.contains(i.key())) {
+					gaps.insert(i.key());
+				}
+			}
+			if (!gaps.isEmpty()) _breaks.insert(now, gaps);
 			_series.remove(previousTime);
 		}
 		_series.insert(now, prices);
@@ -81,6 +93,39 @@ public:
 		return 100. * (current - price) / price;
 	}
 
+	struct Point {
+		qint64 time = 0;
+		qint64 stars = 0;
+		bool connected = false;
+	};
+
+	QList<Point> history(const QString &id, int days) const {
+		if (!timestamp || (days != 1 && days != 7)) return {};
+		auto result = QList<Point>();
+		const auto start = timestamp - days * 86400;
+		const auto limit = (days == 1 ? 2 : 24) * 3600;
+		auto last = qint64(0);
+		const auto append = [&](qint64 time, const Prices &prices, bool gap) {
+			const auto price = prices.value(id);
+			if (!price) {
+				last = 0;
+				return;
+			}
+			result.push_back({ time, price, !gap && last > 0 && time - last <= limit });
+			last = time;
+		};
+		for (auto i = _series.lowerBound(start); i != _series.cend(); ++i) {
+			// Include the previous refresh even if the hour has not changed.
+			const auto includePrevious = (i.key() == timestamp && previousTime >= start
+					&& previousTime / 3600 == timestamp / 3600);
+			if (includePrevious) {
+				append(previousTime, _previous, _previousBreaks.contains(id));
+			}
+			append(i.key(), i.value(), !includePrevious && _breaks.value(i.key()).contains(id));
+		}
+		return result;
+	}
+
 	QByteArray serialize() const {
 		auto result = QByteArray("]");
 		for (auto i = _series.cend(); i != _series.cbegin();) {
@@ -88,7 +133,12 @@ public:
 			auto entry = QJsonArray{ i.key() };
 			for (auto j = i->cbegin(); j != i->cend(); ++j) {
 				entry.append(j.key());
-				entry.append(j.value());
+				// Wrap the price when an intra-hour absence broke the line.
+				if (_breaks.value(i.key()).contains(j.key())) {
+					entry.append(QJsonArray{ j.value() });
+				} else {
+					entry.append(j.value());
+				}
 			}
 			const auto bytes = QJsonDocument(entry).toJson(QJsonDocument::Compact);
 			if (result.size() + bytes.size() + 2 > MaxBytes) break;
@@ -107,17 +157,25 @@ public:
 			if (time <= 0 || time >= now || time < now - Retention
 				|| entry.size() % 2 == 0) continue;
 			auto prices = Prices();
+			auto gaps = QSet<QString>();
 			for (auto i = 1; i < entry.size(); i += 2) {
 				const auto id = entry.at(i).toString();
-				const auto stars = entry.at(i + 1).toInteger();
+				const auto value = entry.at(i + 1);
+				const auto gap = value.isArray() && value.toArray().size() == 1;
+				const auto stars = gap ? value.toArray().at(0).toInteger() : value.toInteger();
+				if (gap && stars > 0) gaps.insert(id);
 				if (id.size() <= 20 && id.toULongLong() && stars > 0) prices.insert(id, stars);
 			}
 			if (prices.isEmpty()) continue;
 			if (!_series.isEmpty()) {
 				if (time <= _series.lastKey()) continue;
-				if (time / 3600 == _series.lastKey() / 3600) _series.erase(std::prev(_series.end()));
+				if (time / 3600 == _series.lastKey() / 3600) {
+					_breaks.remove(_series.lastKey());
+					_series.erase(std::prev(_series.end()));
+				}
 			}
 			_series.insert(time, prices);
+			if (!gaps.isEmpty()) _breaks.insert(time, gaps);
 		}
 	}
 
@@ -127,6 +185,8 @@ public:
 
 private:
 	QMap<qint64, Prices> _series;
+	QMap<qint64, QSet<QString>> _breaks;
+	QSet<QString> _previousBreaks;
 	Prices _previous;
 };
 

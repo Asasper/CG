@@ -9721,6 +9721,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_companion" = "CG companion";
 "lng_cg_login" = "Sign in to Telegram in the main window.";
 "lng_cg_radar" = "Radar";
+"lng_cg_collection_floor" = "Minimum asking price";
+"lng_cg_collection_missing" = "No current listing data. Earlier observations are shown below.";
+"lng_cg_collection_samples" = "Recorded prices";
+"lng_cg_collection_gap" = "Gaps in observations are left open.";
+"lng_cg_collection_single" = "One price recorded. Refresh later for a trend.";
+"lng_cg_collection_empty" = "No prices recorded in this period.";
 "lng_cg_radar_title" = "Market Radar";
 "lng_cg_radar_source" = "Telegram · Minimum asking prices in Stars";
 "lng_cg_radar_search" = "Search collections";
