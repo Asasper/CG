@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "cg/model/model.h"
+#include "cg/market/radar.h"
 #include "mtproto/sender.h"
 
 #include <QtCore/QJsonObject>
@@ -41,6 +42,12 @@ class Session final : public QObject {
 public:
 	Session(not_null<Main::Session*> account, Fn<void()> repaint);
 	~Session() override;
+
+	void requestRadar();
+	RadarBook radar;
+	bool radarLoading = false;
+	bool radarFailed = false;
+	qint64 radarRetry = 0;
 
 	void scan();
 	void inspect(const Data::UniqueGift &gift);
@@ -88,6 +95,7 @@ public:
 private:
 	void page(QString offset);
 	void rebuild();
+	void fetchRadar();
 	void pump();
 	void listing(const QString &key, Fn<void(const MTP::Error&)> fail);
 	void finish(int seconds = 1);

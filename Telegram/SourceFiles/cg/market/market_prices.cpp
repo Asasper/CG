@@ -59,6 +59,10 @@ void Session::pump() {
 	}
 	_busy = true;
 	const auto key = _queue.head();
+	if (key == u"$radar"_q) {
+		fetchRadar();
+		return;
+	}
 	if (key.startsWith('!')) {
 		page(key.mid(1));
 		return;

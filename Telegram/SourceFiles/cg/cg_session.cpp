@@ -69,6 +69,7 @@ Session::Session(not_null<Main::Session*> account, Fn<void()> repaint)
 	wallets = read("cg_wallets");
 	rules = read("cg_watchlist");
 	const auto now = QDateTime::currentSecsSinceEpoch();
+	radar.restore(account->local().readPref<QByteArray>("cg_radar"), now);
 	const auto data = account->local().readPref<QByteArray>("cg_value_history");
 	if (data.size() <= 65536) {
 		const auto rows = QJsonDocument::fromJson(data).array();
@@ -106,6 +107,53 @@ void Session::persistState() {
 	state[u"feed"_q] = QJsonArray::fromStringList(feed);
 	_account->local().writePref<QByteArray>(
 		"cg_alert_state", QJsonDocument(state).toJson(QJsonDocument::Compact));
+}
+
+void Session::requestRadar() {
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	if (!onboarded || radarLoading || now < radarRetry) return;
+	radarLoading = true;
+	const auto key = u"$radar"_q;
+	_pending.insert(key);
+	_queue.insert(_busy ? 1 : 0, key);
+	pump();
+	_repaint();
+}
+
+void Session::fetchRadar() {
+	_api.request(MTPpayments_GetStarGifts(
+		MTP_int(0)
+	)).done([=](const MTPpayments_StarGifts &result) {
+		auto rows = RadarBook::Catalog();
+		result.match([&](const MTPDpayments_starGifts &catalog) {
+			for (const auto &gift : catalog.vgifts().v) {
+				gift.match([&](const MTPDstarGift &item) {
+					const auto stars = int64(item.vresell_min_stars().value_or_empty());
+					const auto listed = int64(item.vavailability_resale().value_or_empty());
+					if (stars <= 0 || listed <= 0 || !item.vid().v) return;
+					const auto id = QString::number(qulonglong(item.vid().v));
+					const auto title = qs(item.vtitle().value_or_empty()).trimmed();
+					rows.insert(id, RadarQuote{ title.isEmpty() ? id : title, stars, listed });
+				}, [](const MTPDstarGiftUnique &) {});
+			}
+		}, [](const MTPDpayments_starGiftsNotModified &) {});
+		const auto now = QDateTime::currentSecsSinceEpoch();
+		radarLoading = false;
+		radarRetry = now + RadarBook::Cooldown;
+		radarFailed = !radar.accept(std::move(rows), now);
+		if (!radarFailed) {
+			_account->local().writePref<QByteArray>("cg_radar", radar.serialize());
+		}
+		finish();
+	}).fail([=](const MTP::Error &error) {
+		const auto type = error.type();
+		const auto wait = MTP::IsFloodError(error)
+			? type.mid(type.lastIndexOf('_') + 1).toInt() : 1;
+		radarLoading = false;
+		radarFailed = true;
+		radarRetry = QDateTime::currentSecsSinceEpoch() + std::max(wait, RadarBook::Cooldown);
+		finish(wait);
+	}).handleFloodErrors().send();
 }
 
 void Session::begin(bool profile) {

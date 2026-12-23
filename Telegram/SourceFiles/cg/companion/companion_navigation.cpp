@@ -233,6 +233,12 @@ void Manager::setup() {
 	const auto scan = button(tr::lng_cg_scan(tr::now), [=] { startScan(); });
 	scan->setObjectName(u"primary"_q);
 	welcome->addWidget(scan);
+	welcome->addWidget(button(tr::lng_cg_radar_start(tr::now), [=] {
+		if (!_session) return;
+		if (!_session->onboarded) _session->begin(false);
+		refresh();
+		_tabs->setCurrentWidget(_radarPage);
+	}));
 	const auto addWallet = [=] {
 		if (!_session) return;
 		if (!_session->onboarded) _session->begin(false);
@@ -404,6 +410,7 @@ void Manager::setup() {
 	settingsScroll->setWidgetResizable(true);
 	settingsScroll->setWidget(settingsPage);
 	_tabs->addTab(settingsScroll, tr::lng_cg_settings(tr::now));
+	setupRadar();
 	_side = new QComboBox();
 	_side->addItems({ tr::lng_cg_free(tr::now), tr::lng_cg_left(tr::now),
 		tr::lng_cg_right(tr::now) });
@@ -663,6 +670,7 @@ void Manager::refresh() {
 	const auto &s = *_session;
 	if (_selected.isEmpty() && _stack->currentIndex() != 4) _stack->setCurrentIndex(2);
 	renderHistory();
+	renderRadar();
 	const auto position = _portfolio->verticalScrollBar()->value();
 	const auto asset = Current(_portfolio);
 	_portfolio->clear();

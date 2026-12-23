@@ -1,0 +1,211 @@
+/*
+This file is part of CG, an unofficial Telegram client
+based on Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "cg/companion/companion_window.h"
+
+#include "cg/cg_session.h"
+#include "lang/lang_keys.h"
+
+#include <algorithm>
+#include <QtCore/QDateTime>
+#include <QtGui/QPainter>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QListWidget>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QScrollBar>
+#include <QtWidgets/QStyledItemDelegate>
+#include <QtWidgets/QTabBar>
+#include <QtWidgets/QTabWidget>
+#include <QtWidgets/QVBoxLayout>
+
+namespace Cg {
+namespace {
+
+struct RadarRow {
+	QString id;
+	RadarQuote quote;
+	std::optional<double> change;
+};
+
+class RadarDelegate final : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+
+	QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+		return QSize(100, 62);
+	}
+
+	void paint(QPainter *p, const QStyleOptionViewItem &option,
+			const QModelIndex &index) const override {
+		p->save();
+		const auto dark = option.palette.color(QPalette::Text).lightness() > 128;
+		const auto rect = option.rect.adjusted(0, 2, -2, -2);
+		const auto selected = option.state & QStyle::State_Selected;
+		p->setPen(Qt::NoPen);
+		p->setBrush(selected
+			? (dark ? QColor(16, 56, 49) : QColor(204, 243, 231))
+			: (dark ? QColor(20, 29, 40) : QColor(255, 255, 255)));
+		p->setRenderHint(QPainter::Antialiasing);
+		p->drawRoundedRect(rect, 10, 10);
+		auto font = option.font;
+		font.setBold(true);
+		p->setFont(font);
+		p->setPen(dark ? QColor(238, 244, 250) : QColor(18, 35, 53));
+		const auto top = rect.adjusted(12, 6, -12, -30);
+		const auto bottom = rect.adjusted(12, 29, -12, -6);
+		const auto price = index.data(Qt::UserRole + 1).toString();
+		const auto available = top.width() - p->fontMetrics().horizontalAdvance(price) - 12;
+		p->drawText(top, Qt::AlignVCenter | Qt::AlignLeft, p->fontMetrics().elidedText(
+			index.data().toString(), Qt::ElideRight, std::max(0, available)));
+		p->drawText(top, Qt::AlignVCenter | Qt::AlignRight, price);
+		font.setBold(false);
+		p->setFont(font);
+		const auto delta = index.data(Qt::UserRole + 3);
+		const auto value = delta.toDouble();
+		p->setPen(dark ? QColor(174, 191, 210) : QColor(72, 96, 120));
+		p->drawText(bottom, Qt::AlignVCenter | Qt::AlignLeft,
+			index.data(Qt::UserRole + 2).toString());
+		if (value > 0) p->setPen(dark ? QColor(67, 221, 176) : QColor(0, 100, 79));
+		if (value < 0) p->setPen(dark ? QColor(255, 155, 145) : QColor(160, 44, 36));
+		p->drawText(bottom, Qt::AlignVCenter | Qt::AlignRight,
+			index.data(Qt::UserRole + 4).toString());
+		p->restore();
+	}
+};
+
+} // namespace
+
+void Manager::setupRadar() {
+	_radarPage = new QWidget();
+	_tabs->addTab(_radarPage, tr::lng_cg_radar(tr::now));
+	const auto body = new QVBoxLayout(_radarPage);
+	const auto card = new QFrame();
+	card->setObjectName(u"card"_q);
+	body->addWidget(card);
+	const auto header = new QVBoxLayout(card);
+	const auto top = new QHBoxLayout();
+	header->addLayout(top);
+	const auto title = new QLabel(tr::lng_cg_radar_title(tr::now));
+	title->setObjectName(u"heading"_q);
+	top->addWidget(title, 1);
+	_radarRefresh = new QPushButton(tr::lng_cg_refresh(tr::now));
+	_radarRefresh->setObjectName(u"primary"_q);
+	top->addWidget(_radarRefresh);
+	const auto source = new QLabel(tr::lng_cg_radar_source(tr::now));
+	source->setWordWrap(true);
+	header->addWidget(source);
+	_radarTime = new QLabel();
+	_radarTime->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+	header->addWidget(_radarTime);
+	_radarSearch = new QLineEdit();
+	_radarSearch->setClearButtonEnabled(true);
+	_radarSearch->setPlaceholderText(tr::lng_cg_radar_search(tr::now));
+	body->addWidget(_radarSearch);
+	const auto controls = new QHBoxLayout();
+	body->addLayout(controls);
+	_radarPeriod = new QTabBar();
+	_radarPeriod->setDrawBase(false);
+	_radarPeriod->setObjectName(u"currency"_q);
+	_radarPeriod->addTab(tr::lng_cg_radar_previous(tr::now));
+	_radarPeriod->addTab(tr::lng_cg_history_day(tr::now));
+	_radarPeriod->addTab(tr::lng_cg_history_week(tr::now));
+	controls->addWidget(_radarPeriod);
+	_radarSort = new QComboBox();
+	_radarSort->addItems({ tr::lng_cg_radar_listed(tr::now), tr::lng_cg_radar_cheap(tr::now),
+		tr::lng_cg_radar_up(tr::now), tr::lng_cg_radar_down(tr::now) });
+	controls->addWidget(_radarSort, 1);
+	_radarMessage = new QLabel();
+	_radarMessage->setWordWrap(true);
+	body->addWidget(_radarMessage);
+	_radarRows = new QListWidget();
+	_radarRows->setItemDelegate(new RadarDelegate(_radarRows));
+	body->addWidget(_radarRows, 1);
+	connect(_tabs, &QTabWidget::currentChanged, _radarPage, [=] {
+		if (_moving || !_session || _tabs->currentWidget() != _radarPage) return;
+		_session->requestRadar();
+		renderRadar();
+	});
+	connect(_radarRefresh, &QPushButton::clicked, _radarPage, [=] {
+		if (_session) _session->requestRadar();
+	});
+	connect(_radarSearch, &QLineEdit::textChanged, _radarPage, [=] { renderRadar(); });
+	connect(_radarSort, &QComboBox::currentIndexChanged, _radarPage, [=] { renderRadar(); });
+	connect(_radarPeriod, &QTabBar::currentChanged, _radarPage, [=] { renderRadar(); });
+}
+
+void Manager::renderRadar() {
+	if (!_session || _tabs->currentWidget() != _radarPage) return;
+	const auto &s = *_session;
+	const auto &book = s.radar;
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	const auto fresh = !s.radarFailed && book.timestamp > 0
+		&& now >= book.timestamp && now - book.timestamp < RadarBook::Fresh;
+	const auto period = _radarPeriod->currentIndex();
+	const auto since = fresh ? book.baseline(period == 0 ? 0 : period == 1 ? 1 : 7) : 0;
+	const auto date = [](qint64 time) {
+		return QDateTime::fromSecsSinceEpoch(time).toString(u"dd MMM HH:mm"_q);
+	};
+	_radarRefresh->setEnabled(!s.radarLoading && now >= s.radarRetry);
+	_radarTime->setVisible(book.timestamp > 0);
+	_radarTime->setText(tr::lng_cg_radar_time(tr::now) + u"  "_q + date(book.timestamp)
+		+ (since ? u"\n"_q + tr::lng_cg_radar_vs(tr::now) + u"  "_q + date(since) : QString()));
+	_radarTime->setMinimumHeight(_radarTime->sizeHint().height());
+	const auto filter = _radarSearch->text().trimmed();
+	const auto sort = _radarSort->currentIndex();
+	auto matched = false;
+	auto comparable = false;
+	auto rows = std::vector<RadarRow>();
+	for (auto i = book.rows.cbegin(); i != book.rows.cend(); ++i) {
+		if (!i->title.contains(filter, Qt::CaseInsensitive)) continue;
+		matched = true;
+		const auto delta = book.change(i.key(), since);
+		comparable |= delta.has_value();
+		if (sort == 2 && (!delta || *delta <= 0)) continue;
+		if (sort == 3 && (!delta || *delta >= 0)) continue;
+		rows.push_back({ i.key(), i.value(), delta });
+	}
+	std::stable_sort(rows.begin(), rows.end(), [=](const RadarRow &a, const RadarRow &b) {
+		if (sort == 0) return a.quote.listings > b.quote.listings;
+		if (sort == 1) return a.quote.stars < b.quote.stars;
+		return sort == 2 ? a.change > b.change : a.change < b.change;
+	});
+	const auto message = s.radarLoading ? tr::lng_cg_loading(tr::now)
+		: s.radarFailed ? tr::lng_cg_radar_error(tr::now)
+		: !fresh ? tr::lng_cg_radar_old(tr::now)
+		: !matched ? tr::lng_cg_no_match(tr::now)
+		: !comparable ? tr::lng_cg_radar_first(tr::now)
+		: rows.empty() ? tr::lng_cg_radar_none(tr::now)
+		: QString();
+	_radarMessage->setText(message);
+	_radarMessage->setVisible(!message.isEmpty());
+	const auto selected = _radarRows->currentItem()
+		? _radarRows->currentItem()->data(Qt::UserRole).toString() : QString();
+	const auto position = _radarRows->verticalScrollBar()->value();
+	_radarRows->clear();
+	for (const auto &row : rows) {
+		const auto price = QString::number(row.quote.stars) + u" ★"_q;
+		const auto count = QString::number(row.quote.listings)
+			+ u" "_q + tr::lng_cg_radar_listings(tr::now);
+		const auto change = row.change
+			? (*row.change > 0 ? u"+"_q : QString()) + QString::number(*row.change, 'f', 2) + u"%"_q
+			: u"—"_q;
+		const auto item = new QListWidgetItem(row.quote.title, _radarRows);
+		item->setData(Qt::UserRole, row.id);
+		item->setData(Qt::UserRole + 1, price);
+		item->setData(Qt::UserRole + 2, count);
+		if (row.change) item->setData(Qt::UserRole + 3, *row.change);
+		item->setData(Qt::UserRole + 4, change);
+		item->setData(Qt::AccessibleTextRole,
+			row.quote.title + u", "_q + price + u", "_q + count + u", "_q + change);
+		if (row.id == selected) _radarRows->setCurrentItem(item);
+	}
+	_radarRows->verticalScrollBar()->setValue(position);
+}
+
+} // namespace Cg

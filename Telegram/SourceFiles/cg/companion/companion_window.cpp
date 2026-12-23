@@ -245,7 +245,7 @@ void Manager::updateTheme() {
 		QTabBar#currency::tab { padding: 5px 7px; background: %8; border-radius: 6px; }
 		QTabBar#currency::tab:selected { background: %9; color: #04251e; }
 		QLabel#heading { font-size: 18px; font-weight: 700; color: %1; }
-		QTabBar::tab { background: %3; padding: 9px 12px; margin-right: 3px;
+		QTabBar::tab { background: %3; padding: 9px 8px; margin-right: 3px;
 			color: %5; border-radius: 9px; font-weight: 600; }
 		QTabBar::tab:selected { background: %6; color: %7; }
 		QPushButton, QLineEdit, QComboBox, QDoubleSpinBox {

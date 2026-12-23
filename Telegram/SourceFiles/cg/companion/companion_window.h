@@ -52,6 +52,8 @@ private:
 	void refresh();
 	void showAsset(QString key);
 	void renderPassport();
+	void setupRadar();
+	void renderRadar();
 	void renderHistory();
 	void updatePreview();
 	void save();
@@ -74,6 +76,14 @@ private:
 	QLabel *_historyHint = nullptr;
 	QListWidget *_observations = nullptr;
 	QWidget *_chart = nullptr;
+	QWidget *_radarPage = nullptr;
+	QLineEdit *_radarSearch = nullptr;
+	QTabBar *_radarPeriod = nullptr;
+	QComboBox *_radarSort = nullptr;
+	QListWidget *_radarRows = nullptr;
+	QLabel *_radarTime = nullptr;
+	QLabel *_radarMessage = nullptr;
+	QPushButton *_radarRefresh = nullptr;
 	QLabel *_total = nullptr;
 	QLabel *_coverage = nullptr;
 	QLabel *_counts[3] = {};

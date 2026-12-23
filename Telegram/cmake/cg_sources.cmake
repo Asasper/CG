@@ -12,6 +12,8 @@ PRIVATE
     cg/companion/companion_window.h
     cg/companion/companion_visibility.h
     cg/market/market_prices.cpp
+    cg/market/radar.h
+    cg/companion/radar_screen.cpp
     cg/model/model.h
     cg/passport/passport_screen.cpp
     cg/ton/ton_client.cpp
