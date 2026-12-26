@@ -9723,6 +9723,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cg_radar" = "Radar";
 "lng_cg_collection_floor" = "Minimum asking price";
 "lng_cg_collection_missing" = "No current listing data. Earlier observations are shown below.";
+"lng_cg_offers" = "Offers in Stars";
+"lng_cg_offers_empty" = "No offers in Stars found.";
+"lng_cg_offers_error" = "Offers unavailable. Refresh to retry.";
+"lng_cg_offers_refresh" = "Refresh to see current offers.";
+"lng_cg_offers_asof" = "Up to 10 offers · Telegram";
 "lng_cg_collection_samples" = "Recorded prices";
 "lng_cg_collection_gap" = "Gaps in observations are left open.";
 "lng_cg_collection_single" = "One price recorded. Refresh later for a trend.";

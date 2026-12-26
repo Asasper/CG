@@ -10,6 +10,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (false)
 
 int main() {
+	auto offers = Cg::RadarOffers();
+	const auto first = QString::number(1);
+	const auto second = QString::number(2);
+	CHECK(!offers.begin(QString(), 100));
+	CHECK(offers.begin(first, 100));
+	CHECK(!offers.begin(second, 101));
+	offers.add(2, first, 3);
+	offers.add(1, first, 0);
+	offers.add(1, first, 80);
+	offers.add(1, first, 90);
+	offers.add(1, second, 50);
+	offers.complete(110);
+	CHECK(offers.rows.size() == 2 && offers.rows.first().stars == 50);
+	CHECK(offers.usable(first, 110) && !offers.usable(second, 110));
+	CHECK(!offers.usable(first, 109) && !offers.usable(first, 170));
+	CHECK(!offers.begin(second, 111));
+	CHECK(offers.begin(second, 112) && offers.rows.isEmpty());
+	offers.complete(113, 90);
+	CHECK(!offers.begin(first, 202) && offers.begin(first, 203));
+	for (auto i = 1; i <= 20; ++i) offers.add(1, QString::number(i), i);
+	CHECK(offers.rows.size() == 10);
 	using Book = Cg::RadarBook;
 	const auto id = QString::number(42);
 	const auto other = QString::number(43);

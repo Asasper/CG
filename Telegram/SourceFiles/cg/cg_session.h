@@ -44,6 +44,8 @@ public:
 	~Session() override;
 
 	void requestRadar();
+	void requestOffers(const QString &id);
+	RadarOffers offers;
 	RadarBook radar;
 	bool radarLoading = false;
 	bool radarFailed = false;
@@ -96,6 +98,7 @@ private:
 	void page(QString offset);
 	void rebuild();
 	void fetchRadar();
+	void fetchOffers();
 	void pump();
 	void listing(const QString &key, Fn<void(const MTP::Error&)> fail);
 	void finish(int seconds = 1);

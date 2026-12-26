@@ -45,6 +45,46 @@ void Session::finish(int seconds) {
 	_repaint();
 }
 
+void Session::requestOffers(const QString &id) {
+	if (!onboarded || !radar.rows.contains(id)
+		|| !offers.begin(id, QDateTime::currentSecsSinceEpoch())) return;
+	const auto key = u"$offers"_q;
+	_pending.insert(key);
+	_queue.insert(_busy ? 1 : 0, key);
+	pump();
+	_repaint();
+}
+
+void Session::fetchOffers() {
+	using Flag = MTPpayments_GetResaleStarGifts::Flag;
+	_api.request(MTPpayments_GetResaleStarGifts(
+		MTP_flags(Flag::f_sort_by_price | Flag::f_stars_only),
+		MTP_long(0),
+		MTP_long(offers.collection.toULongLong()),
+		MTP_vector<MTPStarGiftAttributeId>(),
+		MTP_string(QString()),
+		MTP_int(10)
+	)).done([=](const MTPpayments_ResaleStarGifts &result) {
+		const auto &data = result.data();
+		_account->data().processUsers(data.vusers());
+		_account->data().processChats(data.vchats());
+		for (const auto &entry : data.vgifts().v) {
+			const auto parsed = Api::FromTL(_account, entry);
+			if (!parsed || !parsed->unique) continue;
+			const auto &gift = *parsed->unique;
+			offers.add(gift.initialGiftId, gift.slug, gift.starsForResale);
+		}
+		offers.complete(QDateTime::currentSecsSinceEpoch());
+		finish();
+	}).fail([=](const MTP::Error &error) {
+		const auto type = error.type();
+		const auto wait = MTP::IsFloodError(error)
+			? type.mid(type.lastIndexOf('_') + 1).toInt() : 1;
+		offers.complete(QDateTime::currentSecsSinceEpoch(), std::max(wait, 5));
+		finish(wait);
+	}).handleFloodErrors().send();
+}
+
 void Session::pump() {
 	if (_busy || _pause.isActive()) return;
 	while (!_queue.isEmpty() && _queue.head().startsWith('#')
@@ -59,6 +99,10 @@ void Session::pump() {
 	}
 	_busy = true;
 	const auto key = _queue.head();
+	if (key == u"$offers"_q) {
+		fetchOffers();
+		return;
+	}
 	if (key == u"$radar"_q) {
 		fetchRadar();
 		return;

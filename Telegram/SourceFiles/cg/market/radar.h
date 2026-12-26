@@ -19,6 +19,54 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Cg {
 
+struct RadarOffer {
+	QString slug;
+	qint64 stars = 0;
+};
+
+struct RadarOffers {
+	QString collection;
+	QList<RadarOffer> rows;
+	qint64 timestamp = 0;
+	qint64 retry = 0;
+	bool loading = false;
+	bool failed = false;
+
+	bool begin(const QString &id, qint64 now) {
+		if (loading || !id.toULongLong() || now < retry) return false;
+		collection = id;
+		rows.clear();
+		timestamp = 0;
+		loading = true;
+		failed = false;
+		return true;
+	}
+
+	void add(quint64 id, const QString &slug, qint64 stars) {
+		if (!loading || id != collection.toULongLong() || stars <= 0
+			|| slug.isEmpty() || rows.size() >= 10) return;
+		for (const auto &row : std::as_const(rows)) {
+			if (row.slug == slug) return;
+		}
+		auto i = rows.begin();
+		while (i != rows.end() && i->stars <= stars) ++i;
+		rows.insert(i, RadarOffer{ slug, stars });
+	}
+
+	void complete(qint64 now, int wait = 0) {
+		loading = false;
+		failed = (wait > 0);
+		if (failed) rows.clear();
+		timestamp = failed ? 0 : now;
+		retry = now + (failed ? wait : 2);
+	}
+
+	bool usable(const QString &id, qint64 now) const {
+		return id == collection && !failed && !loading && timestamp > 0
+			&& now >= timestamp && now - timestamp < 60;
+	}
+};
+
 struct RadarQuote {
 	QString title;
 	qint64 stars = 0;

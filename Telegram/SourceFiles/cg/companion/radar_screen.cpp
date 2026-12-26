@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <algorithm>
 #include <QtCore/QDateTime>
+#include <QtCore/QTimer>
 #include <QtGui/QPainter>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QLabel>
@@ -178,10 +179,53 @@ public:
 		_hint = new QLabel();
 		_hint->setWordWrap(true);
 		layout->addWidget(_hint);
-		body->addWidget(new QLabel(tr::lng_cg_collection_samples(tr::now)));
+		section = new QTabBar();
+		section->setObjectName(u"currency"_q);
+		section->setDrawBase(false);
+		section->addTab(tr::lng_cg_collection_samples(tr::now));
+		section->addTab(tr::lng_cg_offers(tr::now));
+		body->addWidget(section);
+		_status = new QLabel();
+		_status->setWordWrap(true);
+		body->addWidget(_status);
 		_samples = new QListWidget();
 		_samples->setSelectionMode(QAbstractItemView::NoSelection);
 		body->addWidget(_samples, 1);
+		listings = new QListWidget();
+		listings->setTextElideMode(Qt::ElideMiddle);
+		body->addWidget(listings, 1);
+	}
+
+	void renderOffers(const RadarOffers &offers, qint64 now, bool available) {
+		const auto active = (section->currentIndex() == 1);
+		_samples->setVisible(!active);
+		listings->setVisible(active);
+		_status->setVisible(active);
+		if (!active) return;
+		refresh->setEnabled(available && !pendingOffers && !offers.loading && now >= offers.retry);
+		const auto usable = available && offers.usable(id, now);
+		const auto message = (pendingOffers || offers.loading) ? tr::lng_cg_loading(tr::now)
+			: offers.failed && offers.collection == id ? tr::lng_cg_offers_error(tr::now)
+			: !available ? tr::lng_cg_offers_empty(tr::now)
+			: !usable ? tr::lng_cg_offers_refresh(tr::now)
+			: offers.rows.isEmpty() ? tr::lng_cg_offers_empty(tr::now)
+			: tr::lng_cg_offers_asof(tr::now) + u" · "_q
+				+ QDateTime::fromSecsSinceEpoch(offers.timestamp).toString(u"HH:mm:ss"_q);
+		_status->setText(message);
+		if (!usable) {
+			listings->clear();
+			_rendered = 0;
+			return;
+		}
+		if (_rendered == offers.timestamp && _renderedId == id) return;
+		_rendered = offers.timestamp;
+		_renderedId = id;
+		listings->clear();
+		for (const auto &row : offers.rows) {
+			const auto text = row.slug + u"    ·    "_q + QString::number(row.stars) + u" ★"_q;
+			const auto item = new QListWidgetItem(text, listings);
+			item->setData(Qt::UserRole, row.slug);
+		}
 	}
 
 	void render(const RadarBook &book, bool fresh) {
@@ -227,8 +271,14 @@ public:
 	QPushButton *back = nullptr;
 	QPushButton *refresh = nullptr;
 	QTabBar *period = nullptr;
+	QTabBar *section = nullptr;
+	QListWidget *listings = nullptr;
+	bool pendingOffers = false;
 
 private:
+	QLabel *_status = nullptr;
+	qint64 _rendered = 0;
+	QString _renderedId;
 	QLabel *_title = nullptr;
 	QLabel *_value = nullptr;
 	QLabel *_hint = nullptr;
@@ -291,6 +341,8 @@ void Manager::setupRadar() {
 	body->addWidget(_radarRows, 1);
 	const auto open = [=](QListWidgetItem *item) {
 		if (!_session || !item || _radarStack->currentWidget() != list) return;
+		_collection->pendingOffers = false;
+		_collection->section->setCurrentIndex(0);
 		_collection->id = item->data(Qt::UserRole).toString();
 		_collection->name = item->text();
 		_radarStack->setCurrentWidget(_collection);
@@ -301,9 +353,55 @@ void Manager::setupRadar() {
 	connect(_radarRows, &QListWidget::itemClicked, _radarPage, open);
 	connect(_radarRows, &QListWidget::itemActivated, _radarPage, open);
 	connect(_collection->refresh, &QPushButton::clicked, _radarPage, [=] {
-		if (_session) _session->requestRadar();
+		if (!_session) return;
+		if (_collection->section->currentIndex() == 1) {
+			_session->requestOffers(_collection->id);
+		} else {
+			_session->requestRadar();
+		}
 	});
+	connect(_collection->section, &QTabBar::currentChanged, _radarPage, [=](int index) {
+		if (!_session || _radarStack->currentWidget() != _collection) return;
+		_collection->pendingOffers = false;
+		if (index == 1 && !_session->offers.usable(
+				_collection->id, QDateTime::currentSecsSinceEpoch())) {
+			const auto &offers = _session->offers;
+			if (offers.collection != _collection->id && (offers.loading
+					|| (!offers.failed && QDateTime::currentSecsSinceEpoch() < offers.retry))) {
+				_collection->pendingOffers = true;
+			} else {
+				_session->requestOffers(_collection->id);
+			}
+		}
+		renderRadar();
+	});
+	const auto timer = new QTimer(_collection);
+	connect(timer, &QTimer::timeout, _collection, [=] {
+		if (!_session || !_collection->isVisible()
+			|| _collection->section->currentIndex() != 1) return;
+		const auto now = QDateTime::currentSecsSinceEpoch();
+		const auto &offers = _session->offers;
+		if (_collection->pendingOffers && !offers.loading) {
+			if (offers.failed || !_session->radar.rows.contains(_collection->id)) {
+				_collection->pendingOffers = false;
+			} else if (now >= offers.retry) {
+				_collection->pendingOffers = false;
+				_session->requestOffers(_collection->id);
+				return;
+			}
+		}
+		_collection->renderOffers(offers, now, _session->radar.rows.contains(_collection->id));
+	});
+	timer->start(1000);
+	const auto inspect = [=](QListWidgetItem *item) {
+		if (!item || !_session || !_session->offers.usable(
+				_collection->id, QDateTime::currentSecsSinceEpoch())) return;
+		showAsset(item->data(Qt::UserRole).toString());
+	};
+	connect(_collection->listings, &QListWidget::itemClicked, _collection, inspect);
+	connect(_collection->listings, &QListWidget::itemActivated, _collection, inspect);
 	connect(_collection->back, &QPushButton::clicked, _radarPage, [=] {
+		_collection->pendingOffers = false;
 		_radarStack->setCurrentWidget(list);
 		renderRadar();
 		_radarRows->setFocus();
@@ -312,7 +410,11 @@ void Manager::setupRadar() {
 		renderRadar();
 	});
 	connect(_tabs, &QTabWidget::currentChanged, _radarPage, [=] {
-		if (_moving || !_session || _tabs->currentWidget() != _radarPage) return;
+		if (_moving || !_session) return;
+		if (_tabs->currentWidget() != _radarPage) {
+			_collection->pendingOffers = false;
+			return;
+		}
 		_session->requestRadar();
 		renderRadar();
 	});
@@ -334,6 +436,7 @@ void Manager::renderRadar() {
 	if (_radarStack->currentWidget() == _collection) {
 		_collection->refresh->setEnabled(!s.radarLoading && now >= s.radarRetry);
 		_collection->render(book, fresh);
+		_collection->renderOffers(s.offers, now, book.rows.contains(_collection->id));
 		return;
 	}
 	const auto period = _radarPeriod->currentIndex();
